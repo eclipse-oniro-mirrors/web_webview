@@ -72,12 +72,9 @@ napi_value NapiWebStorage::JsDeleteAllData(napi_env env, napi_callback_info info
     }
 
     std::shared_ptr<OHOS::NWeb::NWebWebStorage> web_storage = OHOS::NWeb::NWebHelper::Instance().GetWebStorage();
-    if (!web_storage) {
-        NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::INIT_ERROR,
-            "BusinessError 17100001: Init error. The web storage service is not available.");
-        return nullptr;
+    if (web_storage) {
+        web_storage->DeleteAllData(incognitoMode);
     }
-    web_storage->DeleteAllData(incognitoMode);
     napi_get_undefined(env, &result);
     return result;
 }
@@ -118,12 +115,7 @@ napi_value NapiWebStorage::JsDeleteOrigin(napi_env env, napi_callback_info info)
     }
     std::string origin(stringValue);
     std::shared_ptr<OHOS::NWeb::NWebWebStorage> web_storage = OHOS::NWeb::NWebHelper::Instance().GetWebStorage();
-    if (!web_storage) {
-        NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::INIT_ERROR,
-            "BusinessError 17100001: Init error. The web storage service is not available.");
-        return nullptr;
-    }
-    if (web_storage->DeleteOrigin(origin) == NWebError::INVALID_ORIGIN) {
+    if (web_storage && web_storage->DeleteOrigin(origin) == NWebError::INVALID_ORIGIN) {
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::INVALID_ORIGIN);
         return nullptr;
     }
@@ -146,7 +138,7 @@ void NapiWebStorage::ExecuteGetOrigins(napi_env env, void *data)
     GetOriginsParam *param = reinterpret_cast<GetOriginsParam *>(data);
     std::shared_ptr<OHOS::NWeb::NWebWebStorage> web_storage = OHOS::NWeb::NWebHelper::Instance().GetWebStorage();
     if (!web_storage) {
-        param->errCode = NWebError::INIT_ERROR;
+        param->errCode = NWebError::NO_WEBSTORAGE_ORIGIN;
         param->status = napi_generic_failure;
         return;
     }
@@ -314,20 +306,18 @@ void NapiWebStorage::ExecuteGetOriginUsageOrQuota(napi_env env, void *data)
     GetOriginUsageOrQuotaParam *param = reinterpret_cast<GetOriginUsageOrQuotaParam *>(data);
     std::shared_ptr<OHOS::NWeb::NWebWebStorage> web_storage = OHOS::NWeb::NWebHelper::Instance().GetWebStorage();
     if (!web_storage) {
-        param->errCode = NWebError::INIT_ERROR;
+        param->errCode = INTERFACE_ERROR;
         param->status = napi_generic_failure;
         return;
     }
     long value = param->isQuato ? web_storage->GetOriginQuota(param->origin)
                                 : web_storage->GetOriginUsage(param->origin);
-    if (value == NWebError::INVALID_ORIGIN) {
-        param->errCode = NWebError::INVALID_ORIGIN;
-    } else if (value < 0) {
-        param->errCode = INTERFACE_ERROR;
+    param->retValue = static_cast<int32_t>(value);
+    if (param->retValue == INTERFACE_ERROR || param->retValue == NWebError::INVALID_ORIGIN) {
+        param->errCode = param->retValue;
     } else {
         param->errCode = INTERFACE_OK;
     }
-    param->retValue = static_cast<int32_t>(static_cast<uint32_t>(value));
     param->status = param->errCode == INTERFACE_OK ? napi_ok : napi_generic_failure;
 }
 
@@ -340,12 +330,12 @@ void NapiWebStorage::GetOriginUsageOrQuotaComplete(napi_env env, napi_status sta
         return;
     }
     napi_value setResult[RESULT_COUNT] = {0};
+    napi_get_undefined(env, &setResult[PARAMZERO]);
+    napi_get_undefined(env, &setResult[PARAMONE]);
     if (param->status == napi_ok) {
-        napi_get_undefined(env, &setResult[PARAMZERO]);
         napi_create_uint32(env, static_cast<uint32_t>(param->retValue), &setResult[PARAMONE]);
-    } else {
+    } else if (param->errCode == NWebError::INVALID_ORIGIN) {
         setResult[PARAMZERO] = NWebError::BusinessError::CreateError(env, param->errCode);
-        napi_get_undefined(env, &setResult[PARAMONE]);
     }
     napi_value args[RESULT_COUNT] = {setResult[PARAMZERO], setResult[PARAMONE]};
     napi_value callback = nullptr;
@@ -367,12 +357,12 @@ void NapiWebStorage::GetOriginUsageOrQuotaPromiseComplete(napi_env env, napi_sta
         return;
     }
     napi_value setResult[RESULT_COUNT] = {0};
-    if (param->status == napi_ok) {
-        napi_create_uint32(env, static_cast<uint32_t>(param->retValue), &setResult[PARAMONE]);
-        napi_resolve_deferred(env, param->deferred, setResult[PARAMONE]);
-    } else {
+    if (param->status != napi_ok && param->errCode == NWebError::INVALID_ORIGIN) {
         setResult[PARAMZERO] = NWebError::BusinessError::CreateError(env, param->errCode);
         napi_reject_deferred(env, param->deferred, setResult[PARAMZERO]);
+    } else {
+        napi_create_uint32(env, static_cast<uint32_t>(param->retValue), &setResult[PARAMONE]);
+        napi_resolve_deferred(env, param->deferred, setResult[PARAMONE]);
     }
     napi_delete_reference(env, param->jsStringRef);
     napi_delete_async_work(env, param->asyncWork);
