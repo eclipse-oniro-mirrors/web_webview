@@ -36,6 +36,23 @@
 
 #include "ani_webview_controller.cpp"
 
+// Stub AniNWebWebSiteConfigCallbackImpl in this suite: its real construction path
+// dereferences the ANI VM, while only the null/undefined dispatch of
+// SetGlobalWebSiteConfigCallback is under test here.
+namespace OHOS::NWeb {
+AniNWebWebSiteConfigCallbackImpl::AniNWebWebSiteConfigCallbackImpl(ani_vm* vm, ani_fn_object callback) {}
+AniNWebWebSiteConfigCallbackImpl::~AniNWebWebSiteConfigCallbackImpl() {}
+std::shared_ptr<NWebWebSiteConfigResult> AniNWebWebSiteConfigCallbackImpl::QueryWebSiteConfig(
+    std::shared_ptr<NWebWebSiteConfigParams> params)
+{
+    return nullptr;
+}
+
+// NWebHelper methods added recently on master are not present in the system
+// image under test; stub them so the suite links against the on-device libs.
+void NWebHelper::SetGlobalWebSiteConfigCallback(std::shared_ptr<NWebWebSiteConfigCallback> callback) {}
+} // namespace OHOS::NWeb
+
 class AniWebviewControllerTest : public testing::Test {
 protected:
     // Mock Functions
@@ -71,6 +88,12 @@ protected:
             return ANI_ERROR;
         }
         *result = g_referenceIsNullResult;
+        return ANI_OK;
+    }
+
+    static ani_status MockGetVM(ani_env* env, ani_vm** result)
+    {
+        *result = reinterpret_cast<ani_vm*>(GetMockObject(POOL_INDEX_VM));
         return ANI_OK;
     }
 
@@ -141,6 +164,7 @@ protected:
 
     // vtable offset enumeration
     enum VTableOffset {
+        VT_GET_VM = 5,                                 // GetVM offset
         VT_FIND_ENUM = 16,                            // FindEnum offset
         VT_REFERENCE_IS_NULL = 38,                    // Reference_IsNull offset
         VT_REFERENCE_IS_UNDEFINED = 39,               // Reference_IsUndefined offset
@@ -165,7 +189,8 @@ protected:
         POOL_INDEX_PROMISE = 6,             // ani_object promise (Mock return value)
         POOL_INDEX_ARRAY_BUFFER = 7,        // ani_arraybuffer (Mock return value)
         POOL_INDEX_NULL_CONTROLLER = 8,     // controller (nullptr scenario)
-        POOL_INDEX_STRING = 9               // ani_string (Mock return value)
+        POOL_INDEX_STRING = 9,              // ani_string (Mock return value)
+        POOL_INDEX_VM = 10                  // ani_vm (Mock return value)
     };
 
     static constexpr ani_int TEST_WEB_ID = 100;     // test WebId
@@ -220,6 +245,7 @@ protected:
         if (!g_vtableInitialized) {
             (void)memset_s(g_fakeVtable, sizeof(g_fakeVtable), 0, sizeof(g_fakeVtable));
             // Set vtable function pointers
+            g_fakeVtable[VT_GET_VM] = (void*)MockGetVM;
             g_fakeVtable[VT_FIND_ENUM] = (void*)MockFindEnum;
             g_fakeVtable[VT_REFERENCE_IS_UNDEFINED] = (void*)MockReference_IsUndefined;
             g_fakeVtable[VT_REFERENCE_IS_NULL] = (void*)MockReference_IsNull;
@@ -264,6 +290,7 @@ protected:
         g_stringNewUTF8ShouldFail = false;
         g_setSiteIsolationModeShouldFail = false;
         OHOS::NWeb::AniParseUtils::g_isFunctionResult = true;
+        OHOS::NWeb::AniParseUtils::g_isNullOrUndefinedResult = false;
         OHOS::NWeb::WebviewController::g_terminateRenderProcessShouldFail = false;
         OHOS::NWeb::WebviewController::setAutoReloadShouldFail_ = false;
         OHOS::NWeb::AniParseUtils::g_createObjectVoidShouldFail = false;
@@ -329,6 +356,8 @@ ani_boolean AniWebviewControllerTest::g_referenceIsNullResult = ANI_FALSE;
 using OHOS::NWeb::OnActive;
 using OHOS::NWeb::OnInactive;
 using OHOS::NWebError::INIT_ERROR;
+using OHOS::NWeb::SetWebSiteConfigCallback;
+using OHOS::NWeb::SetGlobalWebSiteConfigCallback;
 using OHOS::NWeb::GetWebId;
 using OHOS::NWeb::InnerGetWebId;
 using OHOS::NWeb::GetAttachState;
@@ -2805,3 +2834,110 @@ TEST_F(AniWebviewControllerTest, StsNavigationThrottleInit_EnvIsNull)
 {
     EXPECT_EQ(OHOS::NWeb::StsNavigationThrottleInit(nullptr), ANI_ERROR);
 }
+
+/**
+ * @tc.name: SetWebSiteConfigCallback_Success
+ * @tc.desc: SetWebSiteConfigCallback registers a valid callback on the controller.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+TEST_F(AniWebviewControllerTest, SetWebSiteConfigCallback_Success)
+{
+    ani_env* env = CreateMockAniEnv();
+    ani_fn_object callback = reinterpret_cast<ani_fn_object>(GetMockObject(POOL_INDEX_CALLBACK));
+
+    SetWebSiteConfigCallback(env, reinterpret_cast<ani_object>(testController_), callback);
+
+    EXPECT_FALSE(WasErrorThrown());
+    EXPECT_TRUE(testController_->WasPutWebSiteConfigCallbackCalled());
+    EXPECT_EQ(testController_->GetLastPutWebSiteConfigCallback(), callback);
+}
+
+/**
+ * @tc.name: SetWebSiteConfigCallback_ClearOnNullOrUndefined
+ * @tc.desc: SetWebSiteConfigCallback clears the callback when the ArkTS argument is null/undefined.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+TEST_F(AniWebviewControllerTest, SetWebSiteConfigCallback_ClearOnNullOrUndefined)
+{
+    ani_env* env = CreateMockAniEnv();
+    ani_fn_object callback = reinterpret_cast<ani_fn_object>(GetMockObject(POOL_INDEX_CALLBACK));
+    OHOS::NWeb::AniParseUtils::g_isNullOrUndefinedResult = true;
+
+    SetWebSiteConfigCallback(env, reinterpret_cast<ani_object>(testController_), callback);
+
+    EXPECT_FALSE(WasErrorThrown());
+    EXPECT_TRUE(testController_->WasPutWebSiteConfigCallbackCalled());
+    EXPECT_EQ(testController_->GetLastPutWebSiteConfigCallback(), nullptr);
+}
+
+/**
+ * @tc.name: SetWebSiteConfigCallback_ErrorScenarios
+ * @tc.desc: SetWebSiteConfigCallback error scenarios.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+TEST_F(AniWebviewControllerTest, SetWebSiteConfigCallback_ErrorScenarios)
+{
+    ani_fn_object callback = reinterpret_cast<ani_fn_object>(GetMockObject(POOL_INDEX_CALLBACK));
+
+    // env is nullptr
+    SetWebSiteConfigCallback(nullptr, reinterpret_cast<ani_object>(testController_), callback);
+    EXPECT_FALSE(WasErrorThrown());
+    OHOS::NWeb::AniBusinessError::Reset();
+
+    ani_env* env = CreateMockAniEnv();
+
+    // controller is nullptr
+    OHOS::NWeb::AniParseUtils::g_testControllerPtr = nullptr;
+    SetWebSiteConfigCallback(env,
+        reinterpret_cast<ani_object>(GetMockObject(POOL_INDEX_NULL_CONTROLLER)), callback);
+    EXPECT_TRUE(WasErrorThrown());
+    EXPECT_EQ(GetLastErrorCode(), INIT_ERROR);
+    OHOS::NWeb::AniBusinessError::Reset();
+    OHOS::NWeb::AniParseUtils::g_testControllerPtr = testController_;
+
+    // controller not initialized
+    SetControllerInitialized(false);
+    SetWebSiteConfigCallback(env, reinterpret_cast<ani_object>(testController_), callback);
+    EXPECT_TRUE(WasErrorThrown());
+    EXPECT_EQ(GetLastErrorCode(), INIT_ERROR);
+    EXPECT_FALSE(testController_->WasPutWebSiteConfigCallbackCalled());
+    OHOS::NWeb::AniBusinessError::Reset();
+    SetControllerInitialized(true);
+}
+
+/**
+ * @tc.name: SetGlobalWebSiteConfigCallback_ClearOnNullOrUndefined
+ * @tc.desc: SetGlobalWebSiteConfigCallback clears the global callback when the ArkTS argument
+ *           is null/undefined.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+TEST_F(AniWebviewControllerTest, SetGlobalWebSiteConfigCallback_ClearOnNullOrUndefined)
+{
+    ani_env* env = CreateMockAniEnv();
+    ani_fn_object callback = reinterpret_cast<ani_fn_object>(GetMockObject(POOL_INDEX_CALLBACK));
+    OHOS::NWeb::AniParseUtils::g_isNullOrUndefinedResult = true;
+
+    SetGlobalWebSiteConfigCallback(env, reinterpret_cast<ani_object>(testController_), callback);
+
+    EXPECT_FALSE(WasErrorThrown());
+}
+
+/**
+ * @tc.name: SetGlobalWebSiteConfigCallback_ErrorScenarios
+ * @tc.desc: SetGlobalWebSiteConfigCallback error scenarios.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+TEST_F(AniWebviewControllerTest, SetGlobalWebSiteConfigCallback_ErrorScenarios)
+{
+    ani_fn_object callback = reinterpret_cast<ani_fn_object>(GetMockObject(POOL_INDEX_CALLBACK));
+
+    // env is nullptr
+    SetGlobalWebSiteConfigCallback(nullptr, reinterpret_cast<ani_object>(testController_), callback);
+    EXPECT_FALSE(WasErrorThrown());
+}
+
