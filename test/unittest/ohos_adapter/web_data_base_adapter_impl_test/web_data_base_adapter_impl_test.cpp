@@ -252,5 +252,111 @@ HWTEST_F(WebDataBaseAdapterImplTest, WebDataBaseAdapterImplTest_SaveHttpAuthCred
     bool result = dataBase.ExistHttpAuthCredentials();
     EXPECT_TRUE(result);
 }
+
+namespace {
+const std::string AUTH_FAIL_BUNDLE_NAME = "com.example.testapplication";
+const std::string AUTH_FAIL_DATABASE_DIR = "/data/web";
+const int32_t AUTH_FAIL_RDB_VERSION = 1;
+
+class AuthFailRdbOpenCallBack : public RdbOpenCallback {
+public:
+    explicit AuthFailRdbOpenCallBack(std::string createSql) : createSql_(std::move(createSql)) {}
+
+    ~AuthFailRdbOpenCallBack() override = default;
+
+    int32_t OnCreate(RdbStore& store) override
+    {
+        return store.ExecuteSql(createSql_);
+    }
+
+    int32_t OnUpgrade(RdbStore&, int32_t, int32_t) override
+    {
+        return E_OK;
+    }
+
+private:
+    std::string createSql_;
+};
+
+std::shared_ptr<RdbStore> CreateAuthStoreWithSchema(const std::string& dbName, const std::string& createSql)
+{
+    int32_t errorCode = E_OK;
+    std::string realPath = RdbSqlUtils::GetDefaultDatabasePath(AUTH_FAIL_DATABASE_DIR, dbName, errorCode);
+    RdbStoreConfig config("");
+    config.SetPath(std::move(realPath));
+    config.SetBundleName(AUTH_FAIL_BUNDLE_NAME);
+    config.SetName(dbName);
+    config.SetArea(1);
+    AuthFailRdbOpenCallBack callBack(createSql);
+    auto store = RdbHelper::GetRdbStore(config, AUTH_FAIL_RDB_VERSION, callBack, errorCode);
+    if (store != nullptr) {
+        // Keep the intended schema even if the db file survived a previous run.
+        store->ExecuteSql(createSql);
+    }
+    return store;
+}
+} // namespace
+
+/**
+ * @tc.name: WebDataBaseAdapterImplTest_GetHttpAuthCredentials_QueryFailColumn_007
+ * @tc.desc: Query succeeds but neither the username nor the password column exists. The adapter must not
+ *           crash and must leave username empty and the password buffer untouched.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(WebDataBaseAdapterImplTest, WebDataBaseAdapterImplTest_GetHttpAuthCredentials_QueryFailColumn_007,
+    TestSize.Level1)
+{
+    const std::string dbName = "web_httpauth_missing_cred.db";
+    auto store = CreateAuthStoreWithSchema(dbName,
+        "CREATE TABLE IF NOT EXISTS httpauth (_id INTEGER PRIMARY KEY, host TEXT, realm TEXT, "
+        "UNIQUE (host, realm) ON CONFLICT REPLACE);");
+    ASSERT_NE(store, nullptr);
+    ASSERT_EQ(store->ExecuteSql("INSERT OR REPLACE INTO httpauth (host, realm) VALUES ('test_host', 'test_realme')"),
+        E_OK);
+
+    OhosWebDataBaseAdapterImpl dataBase(store);
+    constexpr int32_t maxLength = 256;
+    char password[maxLength + 1];
+    (void)memset_s(password, maxLength + 1, 0xFF, maxLength + 1);
+    std::string username;
+
+    dataBase.GetHttpAuthCredentials(TEST_HOST, TEST_REALME, username, password, maxLength + 1);
+    // Username read is the first failure point, so username keeps its incoming (empty) value
+    // and the password buffer is never written.
+    EXPECT_TRUE(username.empty());
+    EXPECT_EQ(static_cast<uint8_t>(password[0]), 0xFF);
+    (void)memset_s(password, maxLength + 1, 0, maxLength + 1);
+}
+
+/**
+ * @tc.name: WebDataBaseAdapterImplTest_GetHttpAuthCredentials_QueryFailColumn_008
+ * @tc.desc: Query succeeds, username column exists but the password column is missing. The username must
+ *           still be delivered to the caller while the password buffer stays untouched.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(WebDataBaseAdapterImplTest, WebDataBaseAdapterImplTest_GetHttpAuthCredentials_QueryFailColumn_008,
+    TestSize.Level1)
+{
+    const std::string dbName = "web_httpauth_missing_pwd.db";
+    auto store = CreateAuthStoreWithSchema(dbName,
+        "CREATE TABLE IF NOT EXISTS httpauth (_id INTEGER PRIMARY KEY, host TEXT, realm TEXT, username TEXT, "
+        "UNIQUE (host, realm) ON CONFLICT REPLACE);");
+    ASSERT_NE(store, nullptr);
+    ASSERT_EQ(store->ExecuteSql(
+        "INSERT OR REPLACE INTO httpauth (host, realm, username) VALUES ('test_host', 'test_realme', 'test')"), E_OK);
+
+    OhosWebDataBaseAdapterImpl dataBase(store);
+    constexpr int32_t maxLength = 256;
+    char password[maxLength + 1];
+    (void)memset_s(password, maxLength + 1, 0xFF, maxLength + 1);
+    std::string username;
+
+    dataBase.GetHttpAuthCredentials(TEST_HOST, TEST_REALME, username, password, maxLength + 1);
+    EXPECT_EQ(username, TEST);
+    EXPECT_EQ(static_cast<uint8_t>(password[0]), 0xFF);
+    (void)memset_s(password, maxLength + 1, 0, maxLength + 1);
+}
 } // namespace NWeb
 } // namespace OHOS

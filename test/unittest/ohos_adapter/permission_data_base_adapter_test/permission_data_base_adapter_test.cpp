@@ -293,5 +293,154 @@ HWTEST_F(PermissionDataBaseAdapterTest, PermissionDataBaseAdapterTest_CallBack_0
     }
     EXPECT_TRUE(result);
 }
+
+namespace {
+const std::string QUERY_FAIL_ORIGIN = "query_fail_origin";
+const std::string QUERY_FAIL_BUNDLE_NAME = "com.example.testapplication";
+const std::string QUERY_FAIL_DATABASE_DIR = "/data/web";
+const int32_t QUERY_FAIL_RDB_VERSION = 1;
+
+// Open callback that creates a deliberately wrong schema, so that column lookups and
+// typed value reads inside the adapter fail while the query itself still succeeds.
+class QueryFailRdbOpenCallBack : public RdbOpenCallback {
+public:
+    explicit QueryFailRdbOpenCallBack(std::string createSql) : createSql_(std::move(createSql)) {}
+
+    ~QueryFailRdbOpenCallBack() override = default;
+
+    int32_t OnCreate(RdbStore& store) override
+    {
+        return store.ExecuteSql(createSql_);
+    }
+
+    int32_t OnUpgrade(RdbStore&, int32_t, int32_t) override
+    {
+        return E_OK;
+    }
+
+private:
+    std::string createSql_;
+};
+
+std::shared_ptr<RdbStore> CreateStoreWithSchema(const std::string& dbName, const std::string& createSql)
+{
+    int32_t errorCode = E_OK;
+    std::string realPath = RdbSqlUtils::GetDefaultDatabasePath(QUERY_FAIL_DATABASE_DIR, dbName, errorCode);
+    RdbStoreConfig config("");
+    config.SetPath(std::move(realPath));
+    config.SetBundleName(QUERY_FAIL_BUNDLE_NAME);
+    config.SetName(dbName);
+    config.SetArea(1);
+    QueryFailRdbOpenCallBack callBack(createSql);
+    auto store = RdbHelper::GetRdbStore(config, QUERY_FAIL_RDB_VERSION, callBack, errorCode);
+    if (store != nullptr) {
+        // Make sure the expected schema is in place even when the db file survived a previous run.
+        store->ExecuteSql(createSql);
+    }
+    return store;
+}
+
+// Swaps rdbStore_ of the singleton for the duration of one test case and restores it afterwards,
+// so the failure injection cannot leak into the other test cases of this target.
+class RdbStoreSwap {
+public:
+    RdbStoreSwap(OhosWebPermissionDataBaseAdapterImpl& adapter, std::shared_ptr<RdbStore> store)
+        : adapter_(adapter), originalStore_(adapter.rdbStore_)
+    {
+        adapter_.rdbStore_ = std::move(store);
+    }
+
+    ~RdbStoreSwap()
+    {
+        adapter_.rdbStore_ = originalStore_;
+    }
+
+    RdbStoreSwap(const RdbStoreSwap&) = delete;
+    RdbStoreSwap& operator=(const RdbStoreSwap&) = delete;
+
+private:
+    OhosWebPermissionDataBaseAdapterImpl& adapter_;
+    std::shared_ptr<RdbStore> originalStore_;
+};
+} // namespace
+
+/**
+ * @tc.name: PermissionDataBaseAdapterTest_GetPermissionResultByOrigin_QueryFailColumn_009
+ * @tc.desc: Query succeeds but the result column is missing. The adapter must keep returning true with
+ *           result == false (the pre-existing silent behaviour) instead of reporting a lookup failure,
+ *           otherwise callers turn it into INVALID_ORIGIN and reject the JS promise.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(PermissionDataBaseAdapterTest, PermissionDataBaseAdapterTest_GetPermissionResultByOrigin_QueryFailColumn_009,
+    TestSize.Level1)
+{
+    const std::string dbName = "web_permission_missing_result.db";
+    auto store = CreateStoreWithSchema(dbName,
+        "CREATE TABLE IF NOT EXISTS geolocation (_id INTEGER PRIMARY KEY, origin TEXT, "
+        "UNIQUE (origin) ON CONFLICT REPLACE);");
+    ASSERT_NE(store, nullptr);
+    ASSERT_EQ(store->ExecuteSql("INSERT OR REPLACE INTO geolocation (origin) VALUES ('query_fail_origin')"), E_OK);
+
+    auto& dataBase = OhosWebPermissionDataBaseAdapterImpl::GetInstance();
+    RdbStoreSwap swap(dataBase, store);
+
+    bool state = true;
+    bool result = dataBase.GetPermissionResultByOrigin(QUERY_FAIL_ORIGIN, WebPermissionType::GEOLOCATION, state);
+    EXPECT_TRUE(result);
+    EXPECT_FALSE(state);
+}
+
+/**
+ * @tc.name: PermissionDataBaseAdapterTest_GetPermissionResultByOrigin_QueryFailType_010
+ * @tc.desc: Query succeeds but reading the result value fails (non numeric text in the result column).
+ *           The adapter must keep returning true with result == false.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(PermissionDataBaseAdapterTest, PermissionDataBaseAdapterTest_GetPermissionResultByOrigin_QueryFailType_010,
+    TestSize.Level1)
+{
+    const std::string dbName = "web_permission_result_type.db";
+    auto store = CreateStoreWithSchema(dbName,
+        "CREATE TABLE IF NOT EXISTS geolocation (_id INTEGER PRIMARY KEY, origin TEXT, result TEXT, "
+        "UNIQUE (origin) ON CONFLICT REPLACE);");
+    ASSERT_NE(store, nullptr);
+    ASSERT_EQ(store->ExecuteSql(
+        "INSERT OR REPLACE INTO geolocation (origin, result) VALUES ('query_fail_origin', 'not_a_number')"), E_OK);
+
+    auto& dataBase = OhosWebPermissionDataBaseAdapterImpl::GetInstance();
+    RdbStoreSwap swap(dataBase, store);
+
+    bool state = true;
+    bool result = dataBase.GetPermissionResultByOrigin(QUERY_FAIL_ORIGIN, WebPermissionType::GEOLOCATION, state);
+    EXPECT_TRUE(result);
+    EXPECT_FALSE(state);
+}
+
+/**
+ * @tc.name: PermissionDataBaseAdapterTest_GetOriginsByPermission_QueryFailColumn_011
+ * @tc.desc: Query succeeds but the origin column is missing. GetOriginsByPermission must return an empty
+ *           list without crashing and without pushing an empty origin.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(PermissionDataBaseAdapterTest, PermissionDataBaseAdapterTest_GetOriginsByPermission_QueryFailColumn_011,
+    TestSize.Level1)
+{
+    const std::string dbName = "web_permission_missing_origin.db";
+    auto store = CreateStoreWithSchema(dbName,
+        "CREATE TABLE IF NOT EXISTS geolocation (_id INTEGER PRIMARY KEY, result INTEGER, "
+        "UNIQUE (result) ON CONFLICT REPLACE);");
+    ASSERT_NE(store, nullptr);
+    ASSERT_EQ(store->ExecuteSql("INSERT OR REPLACE INTO geolocation (result) VALUES (1)"), E_OK);
+
+    auto& dataBase = OhosWebPermissionDataBaseAdapterImpl::GetInstance();
+    RdbStoreSwap swap(dataBase, store);
+
+    std::vector<std::string> origins;
+    dataBase.GetOriginsByPermission(WebPermissionType::GEOLOCATION, origins);
+    EXPECT_TRUE(origins.empty());
+}
 } // namespace NWeb
 } // namespace OHOS
