@@ -182,31 +182,42 @@ void WebviewController::TriggerStateChangeCallback(const std::string& type)
 {
     auto iter = attachEventRegisterInfo_.find(type);
     if (iter == attachEventRegisterInfo_.end()) {
-        WVLOG_D("WebviewController::TriggerStateChangeCallback event %{public}s not found.",
-            type.c_str());
+        WVLOG_D("napi::TriggerStateChangeCallback event %{public}s not found.", type.c_str());
         return;
     }
 
-    const std::vector<WebRegObj>& regObjs = iter->second;
+    const std::vector<WebRegObj> regObjs = iter->second;
     for (const auto& regObj : regObjs) {
-        if (!regObj.m_isMarked){
-            napi_env env = regObj.m_regEnv;
-            napi_value handler = nullptr;
-            napi_get_reference_value(env, regObj.m_regHanderRef, &handler);
-
-            if (handler == nullptr) {
-                WVLOG_E("handler for event %{public}s is null.", type.c_str());
-                continue;
-            }
-
-            napi_value jsState = nullptr;
-            napi_create_int32(env, static_cast<int32_t>(attachState_), &jsState);
-
-            napi_value undefined;
-            napi_get_undefined(env, &undefined);
-
-            napi_call_function(env, nullptr, handler, 1, &jsState, &undefined);
+        if (regObj.m_isMarked) {
+            continue;
         }
+        // A re-entrant dispatch may have erased this entry and deleted its
+        // napi_ref during the callbacks above; re-check liveness against the
+        // current registration list before touching the stale snapshot item.
+        if (!IsRegisterObjLive(type, regObj.m_regHanderRef)) {
+            continue;
+        }
+
+        napi_env env = regObj.m_regEnv;
+        napi_value handler = nullptr;
+        napi_get_reference_value(env, regObj.m_regHanderRef, &handler);
+
+        if (handler == nullptr) {
+            WVLOG_E("handler for event %{public}s is null.", type.c_str());
+            continue;
+        }
+
+        napi_value jsState = nullptr;
+        napi_create_int32(env, static_cast<int32_t>(attachState_), &jsState);
+
+        napi_value undefined;
+        napi_get_undefined(env, &undefined);
+
+        napi_call_function(env, nullptr, handler, 1, &jsState, &undefined);
+    }
+    iter = attachEventRegisterInfo_.find(type);
+    if (iter == attachEventRegisterInfo_.end()) {
+        return;
     }
     for (auto it = iter->second.begin(); it != iter->second.end();) {
         if (it->m_isMarked) {
@@ -216,6 +227,20 @@ void WebviewController::TriggerStateChangeCallback(const std::string& type)
             ++it;
         }
     }
+}
+
+bool WebviewController::IsRegisterObjLive(const std::string& type, const napi_ref& handlerRef)
+{
+    auto iter = attachEventRegisterInfo_.find(type);
+    if (iter == attachEventRegisterInfo_.end()) {
+        return false;
+    }
+    for (const auto& regObj : iter->second) {
+        if (regObj.m_regHanderRef == handlerRef && !regObj.m_isMarked) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void WebviewController::SetWebId(int32_t nwebId)

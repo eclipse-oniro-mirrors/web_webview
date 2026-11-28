@@ -506,6 +506,8 @@ public:
 
     void TriggerStateChangeCallback(const std::string& type);
 
+    bool IsRegisterObjLive(const std::string& type, const napi_ref& handlerRef);
+
     void DeleteRegisterObj(
         const napi_env& env, std::vector<WebRegObj>& vecRegObjs, napi_value& handler);
 
