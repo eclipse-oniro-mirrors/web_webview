@@ -57,6 +57,8 @@ static uint32_t GetRandomUint32FromUrandom(void)
 
 static int32_t CreateUniqueConnectionID()
 {
+    static std::mutex connectionIdMutex;
+    std::lock_guard<std::mutex> lock(connectionIdMutex);
     if (g_ConnectionIdStart == -1) {
         g_ConnectionIdStart = GetRandomUint32FromUrandom();
     } else {
@@ -69,18 +71,15 @@ static int32_t CreateUniqueConnectionID()
     return g_ConnectionIdStart;
 }
 
-void WebNativeMessagingManager::DeleteIpcConnect(Security::AccessToken::AccessTokenID id, std::string& bundleName)
-{
-    std::lock_guard<std::mutex> lock(AbilityConnectMutex_);
-    DeleteIpcConnectUnlock(id, bundleName);
-}
-
-void WebNativeMessagingManager::DeleteIpcConnectUnlock(Security::AccessToken::AccessTokenID id, std::string& bundleName)
+bool WebNativeMessagingManager::DeleteIpcConnectIfMatchUnlock(Security::AccessToken::AccessTokenID id,
+    std::string& bundleName, const sptr<ExtensionIpcConnection>& expected)
 {
     auto iter = AbilityConnectMap_.find(std::pair<Security::AccessToken::AccessTokenID, std::string>(id, bundleName));
-    if (iter != AbilityConnectMap_.end()) {
-        AbilityConnectMap_.erase(iter);
+    if (iter == AbilityConnectMap_.end() || iter->second != expected) {
+        return false;
     }
+    AbilityConnectMap_.erase(iter);
+    return true;
 }
 
 bool WebNativeMessagingManager::IsIpcConnectExist()
@@ -95,10 +94,13 @@ bool WebNativeMessagingManager::IsIpcConnectExistUnlock()
 }
 
 void WebNativeMessagingManager::CleanAbilityConnection(Security::AccessToken::AccessTokenID tokenId,
-    std::string& bundleName)
+    std::string& bundleName, const sptr<ExtensionIpcConnection>& expected)
 {
-    DeleteIpcConnect(tokenId, bundleName);
-    if (!IsIpcConnectExist() && delayExitTask_) {
+    std::lock_guard<std::mutex> lock(AbilityConnectMutex_);
+    if (!DeleteIpcConnectIfMatchUnlock(tokenId, bundleName, expected)) {
+        WNMLOG_W("CleanAbilityConnection: entry mismatch or absent, skip delete, tokenId=%{public}u", tokenId);
+    }
+    if (!IsIpcConnectExistUnlock() && delayExitTask_) {
         delayExitTask_->Start();
     }
 }
@@ -138,8 +140,14 @@ sptr<ExtensionIpcConnection> WebNativeMessagingManager::NewIpcConnectionUnlock(
     ipcConnect->SetManagerPtr(sharedPtr);
     ipcConnect->SetCallerUserId(userId);
 
-    AbilityConnectMap_.insert(std::pair<std::pair<Security::AccessToken::AccessTokenID, std::string>,
+    auto result = AbilityConnectMap_.insert(std::pair<std::pair<Security::AccessToken::AccessTokenID, std::string>,
         sptr<ExtensionIpcConnection>>({tokenId, bundleName}, ipcConnect));
+    if (!result.second) {
+        // Concurrent insertion for the same key, reuse the existing connection instead of
+        // leaving the new one orphaned outside AbilityConnectMap_.
+        WNMLOG_W("ipc connect already exists for key, reuse existing");
+        return result.first->second;
+    }
     return ipcConnect;
 }
 
@@ -150,6 +158,19 @@ sptr<ExtensionIpcConnection> WebNativeMessagingManager::NewIpcConnection(
 {
     std::lock_guard<std::mutex> lock(AbilityConnectMutex_);
     return NewIpcConnectionUnlock(tokenId, bundleName, abilityName, token, userId);
+}
+
+sptr<ExtensionIpcConnection> WebNativeMessagingManager::ReplaceIpcConnection(
+    const std::shared_ptr<ConnectionNativeRequest>& request,
+    sptr<IRemoteObject> token, int32_t userId, const sptr<ExtensionIpcConnection>& expected)
+{
+    std::lock_guard<std::mutex> lock(AbilityConnectMutex_);
+    // Atomically remove the dead connection and create a new one, so concurrent
+    // LookUpOrNewIpcConnection cannot insert another object into the gap.
+    Security::AccessToken::AccessTokenID tokenId = request->GetCallerTokenId();
+    DeleteIpcConnectIfMatchUnlock(tokenId, request->GetTargetBundleName(), expected);
+    return NewIpcConnectionUnlock(tokenId, request->GetTargetBundleName(),
+        request->GetTargetAbilityName(), token, userId);
 }
 
 sptr<ExtensionIpcConnection> WebNativeMessagingManager::LookUpIpcConnectionUnlock(
@@ -349,9 +370,7 @@ void WebNativeMessagingManager::ConnectWebNativeMessagingExtension(const sptr<IR
     int32_t res = ipcConnect->ConnectNative(request);
     if (res == ConnectNativeRet::CONNECT_STATUS_ERROR) {
         // retry to connect it.
-        DeleteIpcConnect(params.callerTokenId, request->GetTargetBundleName());
-        ipcConnect = NewIpcConnection(params.callerTokenId, request->GetTargetBundleName(),
-            request->GetTargetAbilityName(), token, params.callerUserId);
+        ipcConnect = ReplaceIpcConnection(request, token, params.callerUserId, ipcConnect);
         if (!ipcConnect) {
             WNMLOG_E("new ipc connection failed");
             errorNum = ConnectNativeRet::MEMORY_ERROR;
@@ -360,7 +379,7 @@ void WebNativeMessagingManager::ConnectWebNativeMessagingExtension(const sptr<IR
         if (ipcConnect->ConnectNative(request) != ConnectNativeRet::SUCCESS) {
             WNMLOG_E("retry connect native failed");
             if (ipcConnect->IsRequestListEmpty()) {
-                CleanAbilityConnection(params.callerTokenId, ipcConnect->GetTargetBundleName());
+                CleanAbilityConnection(params.callerTokenId, ipcConnect->GetTargetBundleName(), ipcConnect);
             }
             errorNum = res;
             return;
@@ -368,7 +387,7 @@ void WebNativeMessagingManager::ConnectWebNativeMessagingExtension(const sptr<IR
     } else if (res != ConnectNativeRet::SUCCESS) {
         WNMLOG_E("connect native failed");
         if (ipcConnect->IsRequestListEmpty()) {
-            CleanAbilityConnection(params.callerTokenId, ipcConnect->GetTargetBundleName());
+            CleanAbilityConnection(params.callerTokenId, ipcConnect->GetTargetBundleName(), ipcConnect);
         }
         errorNum = res;
         return;
@@ -415,8 +434,11 @@ void WebNativeMessagingManager::DisconnectWebNativeMessagingExtension(int32_t co
         // DisconnectNative set status_ to DISCONNECTED, when ipcConnectNeedDelete is true,
         // preventing new ConnectNative() from adding requests to this ipconnect
         std::lock_guard<std::mutex> lock(AbilityConnectMutex_);
-        WNMLOG_I("DisconnectExtension: deleting ipcConnect from map, innerId=%{public}d", innerId);
-        DeleteIpcConnectUnlock(tokenId, request->GetTargetBundleName());
+        if (!DeleteIpcConnectIfMatchUnlock(tokenId, request->GetTargetBundleName(), ipcConnect)) {
+            // The map entry has been replaced by a newer connection during the
+            // lock-free DisconnectNative window; do not delete the new one.
+            WNMLOG_W("DisconnectExtension: entry replaced or absent, skip delete, innerId=%{public}d", innerId);
+        }
         if (!IsIpcConnectExistUnlock() && delayExitTask_) {
             delayExitTask_->Start();
         }
@@ -553,9 +575,13 @@ void WebNativeMessagingManager::StopNativeConnectionFromExtension(int32_t innerC
         // DisconnectNative set status_ to DISCONNECTED, when ipcConnectNeedDelete is true,
         // preventing new ConnectNative() from adding requests to this ipconnect
         std::lock_guard<std::mutex> lock(AbilityConnectMutex_);
-        WNMLOG_I("StopNativeConnection: deleting ipcConnect from map, innerConnectId=%{public}d",
-            innerConnectId);
-        DeleteIpcConnectUnlock(ipcConnect->GetCallerTokenId(), ipcConnect->GetTargetBundleName());
+        if (!DeleteIpcConnectIfMatchUnlock(ipcConnect->GetCallerTokenId(), ipcConnect->GetTargetBundleName(),
+            ipcConnect)) {
+            // The map entry has been replaced by a newer connection during the
+            // lock-free DisconnectNative window; do not delete the new one.
+            WNMLOG_W("StopNativeConnection: entry replaced or absent, skip delete, innerConnectId=%{public}d",
+                innerConnectId);
+        }
         if (!IsIpcConnectExistUnlock() && delayExitTask_) {
             delayExitTask_->Start();
         }

@@ -61,9 +61,9 @@ public:
         int32_t requestCode, int32_t& errorNum);
     void StopNativeConnectionFromExtension(int32_t innerConnectId, int32_t& errorNum);
 
-    void CleanAbilityConnection(Security::AccessToken::AccessTokenID tokenId, std::string& bundleName) override;
+    void CleanAbilityConnection(Security::AccessToken::AccessTokenID tokenId, std::string& bundleName,
+        const sptr<ExtensionIpcConnection>& expected) override;
 
-    void DeleteIpcConnect(Security::AccessToken::AccessTokenID id, std::string& bundleName);
     void ExitSaProcess();
     bool Init();
 
@@ -72,7 +72,8 @@ public:
 private:
     bool IsIpcConnectExist();
     bool IsIpcConnectExistUnlock();
-    void DeleteIpcConnectUnlock(Security::AccessToken::AccessTokenID id, std::string& bundleName);
+    bool DeleteIpcConnectIfMatchUnlock(Security::AccessToken::AccessTokenID id, std::string& bundleName,
+        const sptr<ExtensionIpcConnection>& expected);
     sptr<ExtensionIpcConnection> LookUpIpcConnectionUnlock(Security::AccessToken::AccessTokenID tokenId,
         std::string& bundleName);
     sptr<ExtensionIpcConnection> LookUpIpcConnection(Security::AccessToken::AccessTokenID tokenId,
@@ -81,6 +82,8 @@ private:
         std::string& bundleName, std::string& abilityName, sptr<IRemoteObject> token, int32_t userId);
     sptr<ExtensionIpcConnection> NewIpcConnection(Security::AccessToken::AccessTokenID tokenId,
         std::string& bundleName, std::string& abilityName, sptr<IRemoteObject> token, int32_t userId);
+    sptr<ExtensionIpcConnection> ReplaceIpcConnection(const std::shared_ptr<ConnectionNativeRequest>& request,
+        sptr<IRemoteObject> token, int32_t userId, const sptr<ExtensionIpcConnection>& expected);
     sptr<ExtensionIpcConnection> LookUpOrNewIpcConnection(Security::AccessToken::AccessTokenID tokenId,
         std::string& bundleName, std::string& abilityName, sptr<IRemoteObject> token, int32_t userId);
 

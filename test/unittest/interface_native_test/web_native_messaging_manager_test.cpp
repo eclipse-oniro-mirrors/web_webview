@@ -631,29 +631,37 @@ HWTEST_F(WebNativeMessagingManagerTest, CreateNativeRequest002, testing::ext::Te
 }
 
 /**
- * @tc.name: DeleteIpcConnect
- * @tc.desc: DeleteIpcConnect()
+ * @tc.name: DeleteIpcConnectIfMatchUnlock
+ * @tc.desc: DeleteIpcConnectIfMatchUnlock()
  * @tc.type: Func
  * @tc.require:
  */
-HWTEST_F(WebNativeMessagingManagerTest, DeleteIpcConnect, testing::ext::TestSize.Level0)
+HWTEST_F(WebNativeMessagingManagerTest, DeleteIpcConnectIfMatchUnlock, testing::ext::TestSize.Level0)
 {
     Security::AccessToken::AccessTokenID tkid = 0x123;
     std::string bundleName = "test_bundle";
     std::string abilityName = "ability";
     sptr<IRemoteObject> token = new IRemoteObjectMocker();
 
-    manager_->DeleteIpcConnect(tkid, bundleName);
-    EXPECT_TRUE(manager_->AbilityConnectMap_.empty());
+    // delete on empty map
+    EXPECT_FALSE(manager_->DeleteIpcConnectIfMatchUnlock(tkid, bundleName, nullptr));
 
-    manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
+    ASSERT_NE(ipcConnect, nullptr);
     EXPECT_FALSE(manager_->AbilityConnectMap_.empty());
 
-    manager_->DeleteIpcConnect(tkid, bundleName);
-    EXPECT_TRUE(manager_->AbilityConnectMap_.empty());
+    // mismatched object: entry is kept
+    sptr<ExtensionIpcConnection> mismatch =
+        new ExtensionIpcConnection(tkid, bundleName, abilityName, token, nullptr);
+    EXPECT_FALSE(manager_->DeleteIpcConnectIfMatchUnlock(tkid, bundleName, mismatch));
+    EXPECT_EQ(manager_->LookUpIpcConnection(tkid, bundleName), ipcConnect);
 
-    manager_->DeleteIpcConnect(tkid, bundleName);
-    EXPECT_TRUE(manager_->AbilityConnectMap_.empty());
+    // matched object: entry removed
+    EXPECT_TRUE(manager_->DeleteIpcConnectIfMatchUnlock(tkid, bundleName, ipcConnect));
+    EXPECT_EQ(manager_->LookUpIpcConnection(tkid, bundleName), nullptr);
+
+    // delete again: entry absent
+    EXPECT_FALSE(manager_->DeleteIpcConnectIfMatchUnlock(tkid, bundleName, ipcConnect));
 }
 
 /**
@@ -671,10 +679,10 @@ HWTEST_F(WebNativeMessagingManagerTest, IsIpcConnectExist, testing::ext::TestSiz
 
     EXPECT_FALSE(manager_->IsIpcConnectExist());
 
-    manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
     EXPECT_TRUE(manager_->IsIpcConnectExist());
 
-    manager_->DeleteIpcConnect(tkid, bundleName);
+    manager_->CleanAbilityConnection(tkid, bundleName, ipcConnect);
     EXPECT_FALSE(manager_->IsIpcConnectExist());
 }
 
@@ -692,13 +700,18 @@ HWTEST_F(WebNativeMessagingManagerTest, CleanAbilityConnection, testing::ext::Te
     sptr<IRemoteObject> token = new IRemoteObjectMocker();
 
     manager_->Init();
-    manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
 
-    manager_->CleanAbilityConnection(tkid, bundleName);
+    manager_->CleanAbilityConnection(tkid, bundleName, ipcConnect);
     EXPECT_FALSE(manager_->IsIpcConnectExist());
 
-    manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
-    manager_->CleanAbilityConnection(tkid, bundleName);
+    auto ipcConnect2 = manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
+    // mismatched expected object must not delete the new entry
+    manager_->CleanAbilityConnection(tkid, bundleName, ipcConnect);
+    EXPECT_TRUE(manager_->IsIpcConnectExist());
+    EXPECT_EQ(manager_->LookUpIpcConnection(tkid, bundleName), ipcConnect2);
+
+    manager_->CleanAbilityConnection(tkid, bundleName, ipcConnect2);
     EXPECT_FALSE(manager_->IsIpcConnectExist());
 }
 
@@ -836,11 +849,11 @@ HWTEST_F(WebNativeMessagingManagerTest, ExitSaProcess, testing::ext::TestSize.Le
     std::string abilityName = "ability5";
     sptr<IRemoteObject> token = new IRemoteObjectMocker();
 
-    manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
     manager_->ExitSaProcess();
     EXPECT_TRUE(manager_->IsIpcConnectExist());
 
-    manager_->DeleteIpcConnect(tkid, bundleName);
+    manager_->CleanAbilityConnection(tkid, bundleName, ipcConnect);
     manager_->ExitSaProcess();
 }
 

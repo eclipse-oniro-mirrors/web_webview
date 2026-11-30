@@ -17,11 +17,17 @@
 
 #include <string>
 #include "accesstoken_kit.h"
+#include "refbase.h"
 
 namespace OHOS::NWeb {
+class ExtensionIpcConnection;
+
 class IWebNativeMessagingManager {
 public:
-    virtual void CleanAbilityConnection(Security::AccessToken::AccessTokenID tokenId, std::string& bundleName) {}
+    // `expected` identifies the connection that owns the cleanup; the map entry is
+    // removed only when it still refers to that object.
+    virtual void CleanAbilityConnection(Security::AccessToken::AccessTokenID tokenId, std::string& bundleName,
+        const sptr<ExtensionIpcConnection>& expected) {}
 };
 } // namespace OHOS::NWeb
 
