@@ -1278,6 +1278,13 @@ public:
     /*--ark web()--*/
     virtual bool OnSetWindowBounds(int32_t x, int32_t y,
                                    uint32_t w, uint32_t h, const ArkWebString& state) = 0;
+    /**
+     * @brief Notify the web component
+     *        to close the casting picker dialog.
+     *
+     */
+    /*--ark web()--*/
+    virtual void OnCloseMediaCastPicker() = 0;
 };
 
 } // namespace OHOS::ArkWeb

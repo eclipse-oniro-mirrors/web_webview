@@ -974,6 +974,12 @@ public:
      */
     bool OnSetWindowBounds(int32_t x, int32_t y,
                            uint32_t w, uint32_t h, const std::string& state) override;
+    /**
+     * @brief Notify the web component
+     *        to close the casting picker dialog.
+     *
+     */
+    void OnCloseMediaCastPicker() override;
 private:
     ArkWebRefPtr<ArkWebHandler> ark_web_handler_;
 };

@@ -1535,4 +1535,9 @@ bool ArkWebHandlerWrapper::OnSetWindowBounds(int32_t x, int32_t y,
     ArkWebStringStructRelease(stState);
     return ok;
 }
+
+void ArkWebHandlerWrapper::OnCloseMediaCastPicker()
+{
+    ark_web_handler_->OnCloseMediaCastPicker();
+}
 } // namespace OHOS::ArkWeb

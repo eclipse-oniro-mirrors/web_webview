@@ -1335,4 +1335,9 @@ bool ArkWebHandlerImpl::OnSetWindowBounds(int32_t x, int32_t y,
 {
     return nweb_handler_->OnSetWindowBounds(x, y, w, h, ArkWebStringStructToClass(state));
 }
+
+void ArkWebHandlerImpl::OnCloseMediaCastPicker()
+{
+    nweb_handler_->OnCloseMediaCastPicker();
+}
 } // namespace OHOS::ArkWeb
