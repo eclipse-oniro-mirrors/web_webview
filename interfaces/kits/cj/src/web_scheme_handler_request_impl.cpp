@@ -252,7 +252,7 @@ namespace OHOS::Webview {
 
     WebSchemeHandlerImpl::WebSchemeHandlerImpl()
     {
-        ArkWeb_SchemeHandler* handler;
+        ArkWeb_SchemeHandler* handler = nullptr;
         OH_ArkWeb_CreateSchemeHandler(&handler);
         if (!handler) {
             WEBVIEWLOGD("create WebSchemeHandler failed");
@@ -266,6 +266,7 @@ namespace OHOS::Webview {
         std::lock_guard<std::mutex> lock(mapMutex_);
         webSchemeHandlerMap_.insert(std::make_pair(this, handler));
         arkWebSchemeHandlerMap_.insert(std::make_pair(handler, this));
+        is_handler_valid_ = true;
     }
 
     WebSchemeHandlerImpl::~WebSchemeHandlerImpl()

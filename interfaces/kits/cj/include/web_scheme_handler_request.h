@@ -170,6 +170,8 @@ namespace OHOS::Webview {
         void PutRequestStart(std::function<bool(int64_t, int64_t)> callback);
         void PutRequestStop(std::function<void(int64_t)> callback);
 
+        bool IsHandlerValid() const { return is_handler_valid_; }
+
         static std::unordered_map<WebSchemeHandlerImpl*, const ArkWeb_SchemeHandler*>
             webSchemeHandlerMap_;
         static std::unordered_map<const ArkWeb_SchemeHandler*, WebSchemeHandlerImpl*>
@@ -198,6 +200,8 @@ namespace OHOS::Webview {
 
         std::shared_ptr<std::atomic<bool>> is_stop_callback_valid_ = std::make_shared<std::atomic<bool>>(false);
         static std::mutex mapMutex_;
+
+        bool is_handler_valid_ = false;
     };
 
     // WebResourceHandler
