@@ -182,7 +182,7 @@ void WebviewController::TriggerStateChangeCallback(const std::string& type)
 {
     auto iter = attachEventRegisterInfo_.find(type);
     if (iter == attachEventRegisterInfo_.end()) {
-        WVLOG_D("napi::TriggerStateChangeCallback event %{public}s not found.", type.c_str());
+        WVLOG_D("WebviewController::TriggerStateChangeCallback event %{public}s not found.", type.c_str());
         return;
     }
 

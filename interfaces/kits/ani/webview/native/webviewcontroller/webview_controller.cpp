@@ -156,38 +156,43 @@ void WebviewController::TriggerStateChangeCallback(const std::string& type)
         return;
     }
 
-    const std::vector<WebRegObj>& regObjs = iter->second;
+    const std::vector<WebRegObj> regObjs = iter->second;
     for (const auto& regObj : regObjs) {
-        if (!regObj.m_isMarked) {
-            if (!regObj.m_regHandlerRef) {
-                WVLOG_E("Handler for event %{public}s is null", type.c_str());
-                continue;
-            }
+        if (regObj.m_isMarked) {
+            continue;
+        }
+        // A re-entrant dispatch may have erased this entry and deleted its
+        // global reference during the callbacks above; re-check liveness
+        // before touching the stale snapshot item.
+        if (!IsRegisterObjLive(type, regObj.m_regHandlerRef)) {
+            continue;
+        }
 
-            ani_enum_item stateRst = nullptr;
-            ani_enum enumType;
-            if (regObj.m_regEnv->FindEnum("@ohos.web.webview.webview.ControllerAttachState", &enumType) != ANI_OK) {
-                WVLOG_E("Find enum ControllerAttachState failed");
-                continue;
-            }
+        ani_env *env = regObj.m_regEnv;
+        ani_enum_item stateRst = nullptr;
+        ani_enum enumType;
+        if (env->FindEnum("@ohos.web.webview.webview.ControllerAttachState", &enumType) != ANI_OK) {
+            WVLOG_E("Find enum ControllerAttachState failed");
+            continue;
+        }
 
-            if (regObj.m_regEnv->Enum_GetEnumItemByIndex(enumType, static_cast<ani_int>(attachState_), &stateRst) !=
-                ANI_OK) {
-                WVLOG_E("Convert attachState(%{public}d) failed", attachState_);
-                continue;
-            }
+        if (env->Enum_GetEnumItemByIndex(enumType, static_cast<ani_int>(attachState_), &stateRst) != ANI_OK) {
+            WVLOG_E("Convert attachState(%{public}d) failed", attachState_);
+            continue;
+        }
 
-            std::vector<ani_ref> vec;
-            vec.push_back(stateRst);
-            ani_ref callbackResult = nullptr;
-            if (regObj.m_regEnv->FunctionalObject_Call(
-                reinterpret_cast<ani_fn_object>(regObj.m_regHandlerRef), vec.size(),
-                vec.data(), &callbackResult) != ANI_OK) {
-                WVLOG_E("FunctionalObject_Call failed");
-            }
+        std::vector<ani_ref> vec;
+        vec.push_back(stateRst);
+        ani_ref callbackResult = nullptr;
+        if (env->FunctionalObject_Call(reinterpret_cast<ani_fn_object>(regObj.m_regHandlerRef), vec.size(),
+            vec.data(), &callbackResult) != ANI_OK) {
+            WVLOG_E("FunctionalObject_Call failed");
         }
     }
-
+    iter = attachEventRegisterInfo_.find(type);
+    if (iter == attachEventRegisterInfo_.end()) {
+        return;
+    }
     for (auto it = iter->second.begin(); it != iter->second.end();) {
         if (it->m_isMarked) {
             it->m_regEnv->GlobalReference_Delete(it->m_regHandlerRef);
@@ -196,6 +201,20 @@ void WebviewController::TriggerStateChangeCallback(const std::string& type)
             ++it;
         }
     }
+}
+
+bool WebviewController::IsRegisterObjLive(const std::string& type, const ani_ref& handlerRef)
+{
+    auto iter = attachEventRegisterInfo_.find(type);
+    if (iter == attachEventRegisterInfo_.end()) {
+        return false;
+    }
+    for (const auto& regObj : iter->second) {
+        if (regObj.m_regHandlerRef == handlerRef && !regObj.m_isMarked) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void WebviewController::SetWebId(int32_t nwebId)
