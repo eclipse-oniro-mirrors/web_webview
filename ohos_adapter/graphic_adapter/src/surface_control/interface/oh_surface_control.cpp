@@ -15,6 +15,8 @@
 
 #include "oh_surface_control.h"
 #include <memory>
+#include <mutex>
+#include <unordered_map>
 #include "../surface_transaction.h"
 #include "nweb_log.h"
 #include "surface_buffer.h"
@@ -31,14 +33,15 @@ namespace NWeb {
     } while (0)
 
 OH_SurfaceControl* SurfaceControlUtils::CreateContainerSurfaceControl(
-    OH_SurfaceTransaction* transaction, OHNativeWindow* parent, const char* name, bool inProcess)
+    OH_SurfaceTransaction* transaction, const char* name, bool inProcess)
 {
     auto txn = reinterpret_cast<SurfaceTransaction*>(transaction);
+    uint64_t rosenWebId = 0;
     if (txn) {
-        txn->SetBindSurfaceControl(true);
         txn->SetInProcess(inProcess);
+        rosenWebId = txn->GetRosenWebId();
     }
-    auto surface = SurfaceControl::CreateFromWindow(parent, name, txn ? txn->GetRSUIContext() : nullptr, inProcess);
+    auto surface = SurfaceControl::CreateFromWindow(rosenWebId, name, txn ? txn->GetRSUIContext() : nullptr, inProcess);
     if (surface) {
         surface->IncStrongRef(nullptr);
     }
@@ -63,15 +66,47 @@ void SurfaceControlUtils::Release(OH_SurfaceControl* surfaceControl)
     surface->DecStrongRef(nullptr);
 }
 
+namespace {
+std::mutex g_rosenWebIdMutex;
+std::unordered_map<uint64_t, SurfaceTransaction*> g_rosenWebIdTransactionMap;
+} // namespace
+
 OH_SurfaceTransaction* SurfaceControlUtils::Transaction::CreateSurfaceTransaction(OHNativeWindow* nativeWindow)
 {
     auto* txn = new SurfaceTransaction(nativeWindow);
+    uint64_t rosenWebId = txn->GetRosenWebId();
+    if (rosenWebId != 0) {
+        std::lock_guard<std::mutex> lock(g_rosenWebIdMutex);
+        g_rosenWebIdTransactionMap[rosenWebId] = txn;
+    }
     return reinterpret_cast<OH_SurfaceTransaction*>(txn);
 }
 
 void SurfaceControlUtils::Transaction::Delete(OH_SurfaceTransaction* transaction)
 {
-    delete reinterpret_cast<SurfaceTransaction*>(transaction);
+    auto* txn = reinterpret_cast<SurfaceTransaction*>(transaction);
+    if (txn == nullptr) {
+        return;
+    }
+    uint64_t rosenWebId = txn->GetRosenWebId();
+    if (rosenWebId != 0) {
+        std::lock_guard<std::mutex> lock(g_rosenWebIdMutex);
+        auto it = g_rosenWebIdTransactionMap.find(rosenWebId);
+        if (it != g_rosenWebIdTransactionMap.end()) {
+            g_rosenWebIdTransactionMap.erase(it);
+        }
+    }
+    delete txn;
+}
+
+OH_SurfaceTransaction* SurfaceControlUtils::Transaction::GetSurfaceTransactionByRosenWebId(uint64_t rosenWebId)
+{
+    std::lock_guard<std::mutex> lock(g_rosenWebIdMutex);
+    auto it = g_rosenWebIdTransactionMap.find(rosenWebId);
+    if (it == g_rosenWebIdTransactionMap.end()) {
+        return nullptr;
+    }
+    return reinterpret_cast<OH_SurfaceTransaction*>(it->second);
 }
 
 void SurfaceControlUtils::Transaction::Commit(OH_SurfaceTransaction* transaction)
@@ -79,6 +114,7 @@ void SurfaceControlUtils::Transaction::Commit(OH_SurfaceTransaction* transaction
     auto txn = reinterpret_cast<SurfaceTransaction*>(transaction);
     CHECK_NULL_POINTER(txn);
     txn->Commit();
+    txn->RunRotationAnimation();
 }
 
 void SurfaceControlUtils::UpdateDelegateContainerNodeOnClient(uint64_t parentNodeId,

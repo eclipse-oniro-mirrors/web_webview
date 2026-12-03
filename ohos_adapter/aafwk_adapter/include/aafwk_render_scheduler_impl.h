@@ -19,9 +19,20 @@
 #include <memory>
 #include "aafwk_browser_client_adapter_impl.h"
 #include "aafwk_render_scheduler_host_adapter.h"
+#include "ibrowser.h"
+#include "iremote_stub.h"
 #include "render_scheduler_host.h"
 
 namespace OHOS::NWeb {
+class GpuServiceHost : public IRemoteStub<IGpuService> {
+public:
+    GpuServiceHost() = default;
+    ~GpuServiceHost() override = default;
+
+    int OnRemoteRequest(
+        uint32_t code, MessageParcel &data, MessageParcel &reply, MessageOption &option) override;
+};
+
 class AafwkRenderSchedulerImpl : public OHOS::AppExecFwk::RenderSchedulerHost {
 public:
     explicit AafwkRenderSchedulerImpl(std::shared_ptr<AafwkRenderSchedulerHostAdapter> adapter);

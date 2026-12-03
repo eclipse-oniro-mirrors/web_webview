@@ -33,6 +33,14 @@
 #include "arkweb_utils.h"
 #include "scene_board_judgement.h"
 #include "nweb_remove_visited_links_callback.h"
+#include "ibrowser.h"
+#include "iremote_object.h"
+#include "ipc_object_stub.h"
+#include "ipc_types.h"
+#include "message_option.h"
+#include "message_parcel.h"
+#include "transaction/rs_transaction.h"
+#include "web_surface_registry.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -80,6 +88,56 @@ public:
 class ApplicationContextMock : public ApplicationContext {
 public:
     MOCK_CONST_METHOD0(GetBaseDir, std::string());
+};
+
+class NwebHelperMockRemoteObject : public IRemoteObject {
+public:
+    NwebHelperMockRemoteObject() : IRemoteObject(u"nweb_helper_mock_remote") {}
+
+    ~NwebHelperMockRemoteObject() {}
+
+    MOCK_METHOD(int32_t, SendRequest,
+        (uint32_t code, MessageParcel &data, MessageParcel &reply, MessageOption &option), (override));
+
+    int32_t GetObjectRefCount() override
+    {
+        return 0;
+    }
+
+    bool IsProxyObject() const override
+    {
+        return true;
+    }
+
+    bool CheckObjectLegality() const override
+    {
+        return true;
+    }
+
+    bool AddDeathRecipient(const sptr<DeathRecipient>& recipient) override
+    {
+        return true;
+    }
+
+    bool RemoveDeathRecipient(const sptr<DeathRecipient>& recipient) override
+    {
+        return true;
+    }
+
+    bool Marshalling(Parcel& parcel) const override
+    {
+        return true;
+    }
+
+    sptr<IRemoteBroker> AsInterface() override
+    {
+        return nullptr;
+    }
+
+    int Dump(int fd, const std::vector<std::u16string>& args) override
+    {
+        return 0;
+    }
 };
 
 struct TestNWeb : public NWebMock {
@@ -2354,6 +2412,106 @@ HWTEST_F(NWebHelperWebNavigationConfigTest, NWebHelperWebNavigationConfigTest_Se
         << "engine must stay null when callback is set with null engine";
     NWebHelper::Instance().nwebEngine_ = savedEngine;
     NWebHelper::Instance().initFlag_ = savedInitFlag;
+}
+
+} // namespace NWeb
+
+namespace {
+class NWebHelperRotationTest : public testing::Test {
+public:
+    static void SetUpTestCase(void);
+    static void TearDownTestCase(void);
+    void SetUp();
+    void TearDown();
+};
+
+void NWebHelperRotationTest::SetUpTestCase(void)
+{
+    // Reset the gpu service registry to a known state
+    NWeb::WebGpuChannelRegistry::Instance().SetGpuService(nullptr);
+}
+
+void NWebHelperRotationTest::TearDownTestCase(void)
+{
+    NWeb::WebGpuChannelRegistry::Instance().SetGpuService(nullptr);
+}
+
+void NWebHelperRotationTest::SetUp(void) {}
+
+void NWebHelperRotationTest::TearDown(void)
+{
+    NWeb::WebGpuChannelRegistry::Instance().SetGpuService(nullptr);
+}
+} // namespace
+
+namespace NWeb {
+/**
+ * @tc.name: NWebHelper_SendRotationToGpuProcess_001
+ * @tc.desc: SendRotationToGpuProcess without a registered gpu service fails.
+ * @tc.type: FUNC
+ */
+HWTEST_F(NWebHelperRotationTest, NWebHelper_SendRotationToGpuProcess_001, TestSize.Level1)
+{
+    WebGpuChannelRegistry::Instance().SetGpuService(nullptr);
+    EXPECT_FALSE(NWebHelper::Instance().SendRotationToGpuProcess(123456, nullptr));
+}
+
+/**
+ * @tc.name: NWebHelper_SendRotationToGpuProcess_002
+ * @tc.desc: SendRotationToGpuProcess with a gpu service whose SendRequest fails.
+ * @tc.type: FUNC
+ */
+HWTEST_F(NWebHelperRotationTest, NWebHelper_SendRotationToGpuProcess_002, TestSize.Level1)
+{
+    sptr<NwebHelperMockRemoteObject> mockRemote = new NwebHelperMockRemoteObject();
+    ASSERT_NE(mockRemote, nullptr);
+    WebGpuChannelRegistry::Instance().SetGpuService(mockRemote);
+    EXPECT_CALL(*mockRemote, SendRequest(
+        static_cast<uint32_t>(IGpuService::Message::TRANSFER_RS_TRANSACTION), _, _, _))
+        .WillOnce(Return(-1));
+    EXPECT_FALSE(NWebHelper::Instance().SendRotationToGpuProcess(123456, nullptr));
+}
+
+/**
+ * @tc.name: NWebHelper_SendRotationToGpuProcess_003
+ * @tc.desc: SendRotationToGpuProcess with a null rsTransaction: the request is sent
+ *           asynchronously (TF_ASYNC) with an empty transaction flag and succeeds.
+ * @tc.type: FUNC
+ */
+HWTEST_F(NWebHelperRotationTest, NWebHelper_SendRotationToGpuProcess_003, TestSize.Level1)
+{
+    sptr<NwebHelperMockRemoteObject> mockRemote = new NwebHelperMockRemoteObject();
+    ASSERT_NE(mockRemote, nullptr);
+    WebGpuChannelRegistry::Instance().SetGpuService(mockRemote);
+    EXPECT_CALL(*mockRemote, SendRequest(
+        static_cast<uint32_t>(IGpuService::Message::TRANSFER_RS_TRANSACTION), _, _, _))
+        .WillOnce(Invoke([](uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption& option) {
+            (void)code;
+            (void)data;
+            (void)reply;
+            EXPECT_TRUE((option.GetFlags() & MessageOption::TF_ASYNC) != 0);
+            return 0;
+        }));
+    EXPECT_TRUE(NWebHelper::Instance().SendRotationToGpuProcess(123456, nullptr));
+}
+
+/**
+ * @tc.name: NWebHelper_SendRotationToGpuProcess_004
+ * @tc.desc: SendRotationToGpuProcess with a real rsTransaction: the transaction is
+ *           marshalled into the parcel and the request succeeds.
+ * @tc.type: FUNC
+ */
+HWTEST_F(NWebHelperRotationTest, NWebHelper_SendRotationToGpuProcess_004, TestSize.Level1)
+{
+    sptr<NwebHelperMockRemoteObject> mockRemote = new NwebHelperMockRemoteObject();
+    ASSERT_NE(mockRemote, nullptr);
+    WebGpuChannelRegistry::Instance().SetGpuService(mockRemote);
+    auto rsTransaction = std::make_shared<OHOS::Rosen::RSTransaction>();
+    ASSERT_NE(rsTransaction, nullptr);
+    EXPECT_CALL(*mockRemote, SendRequest(
+        static_cast<uint32_t>(IGpuService::Message::TRANSFER_RS_TRANSACTION), _, _, _))
+        .WillOnce(Return(0));
+    EXPECT_TRUE(NWebHelper::Instance().SendRotationToGpuProcess(123456, rsTransaction));
 }
 
 } // namespace NWeb

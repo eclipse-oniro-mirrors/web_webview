@@ -26,6 +26,11 @@ ohos_unittest("nweb_helper_test") {
 
   include_dirs = [ "../common" ]
 
+  include_dirs += [
+    "../../../ohos_adapter/aafwk_adapter/include",
+    "../../../arkweb_utils",
+  ]
+
   deps = [ "$webview_path/ohos_nweb:web_configs", "$webview_path/arkweb_utils:libarkweb_utils" ]
 
   deps += [
@@ -34,6 +39,7 @@ ohos_unittest("nweb_helper_test") {
 
   external_deps = [
     "ability_runtime:app_context",
+    "ability_runtime:app_manager",
     "bundle_framework:appexecfwk_base",
     "bundle_framework:appexecfwk_core",
     "c_utils:utils",
@@ -41,7 +47,9 @@ ohos_unittest("nweb_helper_test") {
     "googletest:gtest_main",
     "graphic_2d:librender_service_base",
     "graphic_2d:librender_service_client",
+    "graphic_surface:surface",
     "hilog:libhilog",
+    "ipc:ipc_core",
     "window_manager:libwm",
     "window_manager:libwsutils",
     "libxml2:libxml2"

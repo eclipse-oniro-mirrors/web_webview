@@ -44,6 +44,8 @@ public:
 
     virtual void UpdateDelegateContainerNode(uint64_t parentNodeId,
         const std::shared_ptr<Rosen::RSSurfaceNode>& surfaceNode, bool isAddNode) override;
+
+    virtual void RegisterGpuService(const sptr<IRemoteObject>& gpuService) override;
 private:
     bool WriteInterfaceToken(MessageParcel &data);
     static inline BrokerDelegator<BrowserClient> delegator_;

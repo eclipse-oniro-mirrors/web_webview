@@ -15,9 +15,12 @@
 
 #include "surface_transaction.h"
 #include "aafwk_browser_client_adapter_impl.h"
+#include <algorithm>
 #include <charconv>
 #include <optional>
+#include <utility>
 #include <unique_fd.h>
+#include "parameters.h"
 #include "transaction/rs_transaction.h"
 #include "surface_buffer.h"
 #include "interface/oh_surface_control.h"
@@ -33,6 +36,7 @@ using namespace OHOS::Rosen;
 namespace OHOS {
 namespace NWeb {
 const std::string DELEGATE_CONNECT_TO_RENDER = "delegate_connect_to_render";
+const std::string DELEGATE_NODE_ID = "delegate_node_id";
 
 void SurfaceTransaction::OnCompleteCallBack(uint64_t timestamp, uint64_t srcId, std::queue<uint64_t> seqNums)
 {
@@ -45,7 +49,7 @@ void SurfaceTransaction::OnCompleteCallBack(uint64_t timestamp, uint64_t srcId, 
         auto cb = SurfaceTransactionCallBackHelper::GetInstance().GetCallBack(srcId, seqNum);
         if (!cb) {
             RS_OPTIONAL_TRACE_NAME_FMT("error: not find callback:srcId=%llu, seqNum=%llu", srcId, seqNum);
-            WVLOG_E("DelegateModeDebugTag: OnCompleteCallback fail, not find callback, srcId=%" PRIu64
+            WVLOG_E("DelegateTag: OnCompleteCallback fail, not find callback, srcId=%" PRIu64
                 ", seqNum=%" PRIu64, srcId, seqNum);
             continue;
         }
@@ -58,32 +62,27 @@ void SurfaceTransaction::OnCompleteCallBack(uint64_t timestamp, uint64_t srcId, 
 
 SurfaceTransaction::SurfaceTransaction(OHNativeWindow* nativeWindow)
 {
-    if (nativeWindow == nullptr) {
-        WVLOG_E("DelegateModeDebugTag: window is nullptr");
+    if (nativeWindow == nullptr || nativeWindow->surface == nullptr) {
+        WVLOG_E("DelegateTag: window or surface is nullptr");
         return;
     }
 
-    OHOS::sptr<OHOS::Surface> surface = nativeWindow->surface;
-    if (surface == nullptr) {
-        WVLOG_E("DelegateModeDebugTag: surface is nullptr");
-        return;
-    }
+    auto parseUint64 = [](std::string_view str, uint64_t& outVal) -> bool {
+        auto [ptr, ec] = std::from_chars(str.data(), str.data() + str.size(), outVal);
+        return (ec == std::errc{}) && (ptr == str.data() + str.size());
+    };
 
+    const auto& surface = nativeWindow->surface;
     std::string fetchedRSHandle = surface->GetUserData(DELEGATE_CONNECT_TO_RENDER);
-    if (fetchedRSHandle.empty()) {
-        WVLOG_E("DelegateModeDebugTag: fetchedRSHandle is empty");
-        return;
-    }
     uint64_t handle = 0;
-    auto [ptr, ec] = std::from_chars(fetchedRSHandle.data(), fetchedRSHandle.data() + fetchedRSHandle.size(), handle);
-    if (ec != std::errc{} || (ptr != fetchedRSHandle.data() + fetchedRSHandle.size()) || handle == 0) {
-        WVLOG_E("DelegateModeDebugTag Failed to parse RS handle from string: %s", fetchedRSHandle.c_str());
+    if (fetchedRSHandle.empty() || !parseUint64(fetchedRSHandle, handle)) {
+        WVLOG_E("DelegateTag invalid rs handle string: %{public}s", fetchedRSHandle.c_str());
         return;
     }
-    IRemoteObject* rawPtr = reinterpret_cast<IRemoteObject*>(handle);
-    sptr<IRemoteObject> rsHandle(rawPtr);
+
+    sptr<IRemoteObject> rsHandle(reinterpret_cast<IRemoteObject*>(handle));
     if (rsHandle == nullptr) {
-        WVLOG_E("DelegateModeDebugTag: rsHandle is nullptr");
+        WVLOG_E("DelegateTag: rsHandle is nullptr");
         return;
     }
     SurfaceControl::SetConnectToRenderObject(rsHandle);
@@ -92,13 +91,24 @@ SurfaceTransaction::SurfaceTransaction(OHNativeWindow* nativeWindow)
     rsUIDirector_ = OHOS::Rosen::RSUIDirector::Create(rsHandle);
     uiContext_ = rsUIDirector_ ? rsUIDirector_->GetRSUIContext() : nullptr;
     if (uiContext_ == nullptr) {
-        WVLOG_E("DelegateModeDebugTag: SurfaceTransaction uiContext_ is nullptr");
+        WVLOG_E("DelegateTag: SurfaceTransaction uiContext_ is nullptr");
     }
+
+    uint64_t nodeId = 0;
+    std::string fetchedNodeId = surface->GetUserData(DELEGATE_NODE_ID);
+    if (!fetchedNodeId.empty()) {
+        if (parseUint64(fetchedNodeId, nodeId) && nodeId != 0) {
+            rosenWebId_ = nodeId;
+        } else {
+            WVLOG_E("DelegateTag Failed to parse node id from string: %s", fetchedNodeId.c_str());
+        }
+    }
+
     listener_ = sptr<SurfaceTransactionListener>::MakeSptr(rsHandle);
     if (listener_) {
         listener_->RegisterCommandCompleteCallBack(SurfaceTransaction::OnCompleteCallBack);
     } else {
-        WVLOG_E("DelegateModeDebugTag: create SurfaceTransactionListener fail");
+        WVLOG_E("DelegateTag: create SurfaceTransactionListener fail");
     }
 }
 
@@ -114,21 +124,14 @@ SurfaceTransaction::~SurfaceTransaction()
 
 void SurfaceTransaction::Commit()
 {
-    RS_TRACE_NAME_FMT("transactionCommands_ size:%u bufferCommands_ size:%u, uiContext_=%d",
+    RS_TRACE_NAME_FMT("transactionCommands_ size:%u bufferCommands_ size:%u, uiContext:%d",
         transactionCommands_.size(), bufferCommands_.size(), uiContext_ != nullptr);
-    std::shared_ptr<OHOS::Rosen::RSUIContext> uiContext = nullptr;
-    if (IsBindSurfaceControl()) {
-        uiContext = uiContext_;
-    } else {
-        uiContext = SurfaceControl::GetRSUIContext();
-    }
-
-    if (!uiContext) {
-        WVLOG_E("DelegateModeDebugTag: SurfaceTransaction::Commit fail, uiContext is invalid");
+    if (!uiContext_) {
+        WVLOG_E("DelegateTag: SurfaceTransaction::Commit fail, uiContext_ is invalid");
         return;
     }
 
-    ScopedTransaction scopedTransaction(uiContext, IsInProcess());
+    ScopedTransaction scopedTransaction(uiContext_, IsInProcess());
     if (listener_) {
         uint64_t seqNum = 0;
         std::unique_ptr<OHOS::Rosen::RSCommand> cmd = listener_->GetCommand(seqNum);
@@ -137,22 +140,122 @@ void SurfaceTransaction::Commit()
             SurfaceTransactionCallBackHelper::GetInstance().RegisterCallBack(
                 listener_->GetUniqueId(), seqNum, onCompleteCallback_);
         } else {
-            WVLOG_E("DelegateModeDebugTag: GetCommand fail");
+            WVLOG_E("DelegateTag: GetCommand fail");
         }
     } else {
-        WVLOG_E("DelegateModeDebugTag: SurfaceTransaction:: Commit err, listener is nullptr");
+        WVLOG_E("DelegateTag: SurfaceTransaction:: Commit err, listener is nullptr");
     }
 
     for (auto& command : transactionCommands_) {
         command();
     }
     transactionCommands_.clear();
+    if (GetRotationTransaction() && IsRotationChanging()) {
+        StretchVideoSurfacesBeforeAnimation();
+        isRotate_ = true;
+    } else {
+        for (auto& command : boundsChangeCommands_) {
+            command(false);
+        }
+        boundsChangeCommands_.clear();
+    }
 
     for (auto& command : bufferCommands_) {
         command();
     }
     bufferCommands_.clear();
-    surfaceControls_.clear();
+}
+
+void SurfaceTransaction::RunRotationAnimation()
+{
+    std::shared_ptr<Rosen::RSTransaction> rotationTransaction = TakeRotationTransaction();
+    if (!rotationTransaction) {
+        return;
+    }
+
+    if (!uiContext_) {
+        WVLOG_E("DelegateTag RunRotationAnimation uiContext_ is nullptr");
+        return;
+    }
+    WVLOG_I("DelegateTag RunRotationAnimation id: %{public}" PRIu64, rosenWebId_);
+    RS_TRACE_NAME_FMT("SurfaceTransaction::RunRotationAnimation rosenWebId: %llu", rosenWebId_);
+    rotationTransaction->SetTransactionHandler(uiContext_->GetRSTransaction());
+    rotationTransaction->Begin();
+    RSAnimationTimingProtocol protocol;
+    protocol.SetDuration(600); // 600ms animation time
+    // animation curve: cubic [0.2, 0.0, 0.2, 1.0]
+    auto curve = RSAnimationTimingCurve::CreateCubicCurve(0.2, 0.0, 0.2, 1.0);
+    Rosen::RSNode::OpenImplicitAnimation(uiContext_, protocol, curve);
+    for (auto& command : boundsChangeCommands_) {
+        command(true);
+    }
+    boundsChangeCommands_.clear();
+    Rosen::RSNode::CloseImplicitAnimation(uiContext_);
+    rotationTransaction->Commit();
+
+    containerBounds_ = SurfaceRectRecord {};
+    childBounds_ = SurfaceRectRecord {};
+    childVideoBounds_ = SurfaceRectRecord {};
+}
+
+SurfaceTransaction::SurfaceRectRecord* SurfaceTransaction::GetRectRecord(const std::string& name)
+{
+    if (name.find("container") != std::string::npos) {
+        return &containerBounds_;
+    }
+    if (name.find("video") != std::string::npos) {
+        return &childVideoBounds_;
+    }
+    return &childBounds_;
+}
+
+bool SurfaceTransaction::IsRotationChanging() const
+{
+    auto container = containerBounds_.surface.promote();
+    if (!containerBounds_.valid || !container) {
+        return false;
+    }
+    SurfaceRect staged;
+    if (!container->GetStagedBounds(staged)) {
+        return false;
+    }
+    const SurfaceRect& target = containerBounds_.rect;
+    bool landscapeToPortrait = (staged.w > staged.h) && (target.h > target.w);
+    bool portraitToLandscape = (staged.h > staged.w) && (target.w > target.h);
+    return landscapeToPortrait || portraitToLandscape;
+}
+
+void SurfaceTransaction::StretchVideoSurfacesBeforeAnimation()
+{
+    if (!childBounds_.valid || !childVideoBounds_.valid) {
+        return;
+    }
+    const SurfaceRect& uiTarget = childBounds_.rect;
+    const SurfaceRect& videoTarget = childVideoBounds_.rect;
+    if (uiTarget.w <= 0.0f || uiTarget.h <= 0.0f ||
+        videoTarget.w <= 0.0f || videoTarget.h <= 0.0f) {
+        WVLOG_E("DelegateTag invalid rect, ui[w:%{public}.2f h:%{public}.2f], video[w:%{public}.2f h:%{public}.2f]",
+            uiTarget.w, uiTarget.h, videoTarget.w, videoTarget.h);
+        return;
+    }
+    auto reference = childBounds_.surface.promote();
+    auto videoSurface = childVideoBounds_.surface.promote();
+    if (!reference || !videoSurface) {
+        return;
+    }
+
+    SurfaceRect uiRect;
+    if (!reference->GetStagedBounds(uiRect)) {
+        return;
+    }
+
+    float newW = (videoTarget.w / uiTarget.w) * uiRect.w;
+    float newH = (videoTarget.h / uiTarget.h) * uiRect.h;
+    float newX = (videoTarget.x / uiTarget.w) * uiRect.w;
+    float newY = (videoTarget.y / uiTarget.h) * uiRect.h;
+    videoSurface->SetDisplayRect(newX, newY, newW, newH, false);
+    WVLOG_I("DelegateTag stretch video: name=%{public}s to[%{public}.2f %{public}.2f %{public}.2f %{public}.2f]",
+        videoSurface->GetName().c_str(), newX, newY, newW, newH);
 }
 
 void SurfaceTransaction::SetOnComplete(const OnCompleteCallback& callback)
@@ -220,19 +323,23 @@ void SurfaceTransaction::SetBuffer(
                 surface->SetBuffer(std::move(surfaceBuffer), UniqueFd(acquireFenceFd), callback);
             }
         });
-    surfaceControls_.insert(sptr<SurfaceControl>(surfaceControl));
 }
 
 void SurfaceTransaction::SetBounds(SurfaceControl* surfaceControl, float x, float y, float w, float h)
 {
     if (!surfaceControl) {
-        WVLOG_E("surfaceControl is nullptr");
+        WVLOG_E("DelegateTag surfaceControl is nullptr");
         return;
     }
+    auto* record = GetRectRecord(surfaceControl->GetName());
+    record->surface = wptr<SurfaceControl>(surfaceControl);
+    record->rect = { x, y, w, h };
+    record->valid = true;
+
     RS_TRACE_NAME_FMT("SurfaceTransaction::SetBounds, [x:%.2f, y:%.2f, w:%.2f, h:%.2f]", x, y, w, h);
-    transactionCommands_.push_back([surface = sptr<SurfaceControl>(surfaceControl), x, y, w, h] {
+    boundsChangeCommands_.push_back([surface = sptr<SurfaceControl>(surfaceControl), x, y, w, h](bool isRotate) {
         if (surface) {
-            surface->SetBounds(x, y, w, h);
+            surface->SetBounds(x, y, w, h, isRotate);
         }
     });
 }
@@ -261,8 +368,6 @@ void SurfaceTransaction::SetBufferTransform(SurfaceControl* surfaceControl, Grap
             surface->SetBufferTransform(transform);
         }
     });
-    // Buffer transform change may need to set buffer again.
-    surfaceControls_.insert(sptr<SurfaceControl>(surfaceControl));
 }
 
 void SurfaceTransaction::SetDamageRegion(SurfaceControl* surfaceControl, const OH_Rect* rects, uint32_t count)
@@ -355,10 +460,15 @@ void SurfaceTransaction::SetDisplayRect(SurfaceControl* surfaceControl, float x,
         WVLOG_E("surfaceControl is nullptr");
         return;
     }
+    auto* record = GetRectRecord(surfaceControl->GetName());
+    record->surface = wptr<SurfaceControl>(surfaceControl);
+    record->rect = { x, y, w, h };
+    record->valid = true;
+
     RS_TRACE_NAME_FMT("SurfaceTransaction::SetDisplayRect, [x:%.2f, y:%.2f, w:%.2f, h:%.2f]", x, y, w, h);
-    transactionCommands_.push_back([surface = sptr<SurfaceControl>(surfaceControl), x, y, w, h] {
+    boundsChangeCommands_.push_back([surface = sptr<SurfaceControl>(surfaceControl), x, y, w, h](bool isRotate) {
         if (surface) {
-            surface->SetDisplayRect(x, y, w, h);
+            surface->SetDisplayRect(x, y, w, h, isRotate);
         }
     });
 }
@@ -378,16 +488,6 @@ std::shared_ptr<OHOS::Rosen::RSUIContext> SurfaceTransaction::GetRSUIContext()
     return uiContext_;
 }
 
-bool SurfaceTransaction::IsBindSurfaceControl()
-{
-    return isBindSurfaceControl_;
-}
-
-void SurfaceTransaction::SetBindSurfaceControl(bool isBindSurfaceControl)
-{
-    isBindSurfaceControl_ = isBindSurfaceControl;
-}
-
 bool SurfaceTransaction::IsInProcess()
 {
     return inProcess_;
@@ -396,6 +496,28 @@ bool SurfaceTransaction::IsInProcess()
 void SurfaceTransaction::SetInProcess(bool inProcess)
 {
     inProcess_ = inProcess;
+}
+
+void SurfaceTransaction::SetRotationTransaction(const std::shared_ptr<Rosen::RSTransaction>& rsTransaction)
+{
+    std::lock_guard<std::mutex> lock(rotationTransactionMutex_);
+    rotationTransaction_ = rsTransaction;
+}
+
+std::shared_ptr<Rosen::RSTransaction> SurfaceTransaction::GetRotationTransaction() const
+{
+    std::lock_guard<std::mutex> lock(rotationTransactionMutex_);
+    return rotationTransaction_;
+}
+
+std::shared_ptr<Rosen::RSTransaction> SurfaceTransaction::TakeRotationTransaction()
+{
+    std::lock_guard<std::mutex> lock(rotationTransactionMutex_);
+    if (!isRotate_ || !rotationTransaction_) {
+        return nullptr;
+    }
+    isRotate_ = false;
+    return std::move(rotationTransaction_);
 }
 
 } // namespace NWeb

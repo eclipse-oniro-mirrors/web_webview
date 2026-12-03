@@ -20,6 +20,8 @@
 #include <shared_mutex>
 #include <unordered_map>
 
+#include "iremote_object.h"
+
 #ifndef ARKWEB_EXPORT
 #define ARKWEB_EXPORT __attribute__((visibility("default")))
 #endif
@@ -47,6 +49,24 @@ private:
 
     mutable std::shared_mutex mutex_;
     std::unordered_map<uint64_t, std::shared_ptr<Rosen::RSNode>> nodeMap_;
+};
+
+class ARKWEB_EXPORT WebGpuChannelRegistry {
+public:
+    static WebGpuChannelRegistry& Instance();
+    ~WebGpuChannelRegistry() = default;
+
+    void SetGpuService(const sptr<IRemoteObject>& gpuService);
+    sptr<IRemoteObject> GetGpuService() const;
+
+private:
+    WebGpuChannelRegistry() = default;
+
+    WebGpuChannelRegistry(const WebGpuChannelRegistry&) = delete;
+    WebGpuChannelRegistry& operator=(const WebGpuChannelRegistry&) = delete;
+
+    mutable std::shared_mutex mutex_;
+    sptr<IRemoteObject> gpuService_;
 };
 
 } // namespace OHOS::NWeb

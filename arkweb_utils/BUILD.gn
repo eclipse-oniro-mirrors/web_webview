@@ -60,8 +60,10 @@ ohos_shared_library("libarkweb_utils") {
   }
 
   external_deps = [
+    "c_utils:utils",
     "init:libbegetutil",
     "hilog:libhilog",
+    "ipc:ipc_core",
     "jsoncpp:jsoncpp",
     "bundle_framework:appexecfwk_base",
     "selinux_adapter:librestorecon",

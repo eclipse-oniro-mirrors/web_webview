@@ -46,8 +46,6 @@ std::map<uint64_t, std::shared_ptr<Rosen::RSSurfaceNode>> SurfaceControl::delega
 static inline std::mutex g_delegateContainerNodeMutex;
 
 namespace {
-const std::string DELEGATE_NODE_ID = "delegate_node_id";
-
 #define CHECK_NULL_POINTER(ptr) \
     do { \
         if (!(ptr)) { \
@@ -117,17 +115,6 @@ uint32_t ToARGB(float red, float green, float blue, float alpha)
 }
 } // namespace
 
-std::shared_ptr<OHOS::Rosen::RSUIContext> SurfaceControl::GetRSUIContext()
-{
-    std::lock_guard<std::mutex> lock(rsUiContextMutex_);
-    if (SurfaceControl::rsUIDirector_ == nullptr && SurfaceControl::connectToRender_ != nullptr) {
-        RS_TRACE_NAME("Create rsUIDirector");
-        SurfaceControl::rsUIDirector_ = OHOS::Rosen::RSUIDirector::Create(SurfaceControl::connectToRender_);
-        RS_TRACE_NAME_FMT("Create rsUIDirector: %s", (SurfaceControl::rsUIDirector_ != nullptr ? "ok" : "fail"));
-    }
-    return SurfaceControl::rsUIDirector_ ? SurfaceControl::rsUIDirector_->GetRSUIContext() : nullptr;
-}
-
 void SurfaceControl::SetConnectToRenderObject(OHOS::sptr<OHOS::IRemoteObject> connectToRender)
 {
     std::lock_guard<std::mutex> lock(rsUiContextMutex_);
@@ -140,39 +127,18 @@ OHOS::sptr<OHOS::IRemoteObject> SurfaceControl::GetConnectToRenderObject()
     return SurfaceControl::connectToRender_;
 }
 
-sptr<SurfaceControl> SurfaceControl::CreateFromWindow(NativeWindow* window, const char* name,
+sptr<SurfaceControl> SurfaceControl::CreateFromWindow(uint64_t rosenWebId, const char* name,
     std::shared_ptr<OHOS::Rosen::RSUIContext> uiContext, bool inProcess)
 {
-    if (window == nullptr) {
-        WVLOG_E("CreateFromWindow failed, window is nullptr");
+    if (!uiContext) {
+        WVLOG_E("DelegateTag UIContext is nullptr");
         return nullptr;
     }
-    OHOS::sptr<OHOS::Surface> surface = window->surface;
-    if (surface == nullptr) {
-        WVLOG_E("CreateFromWindow failed, surface is nullptr");
+    if (rosenWebId == 0) {
+        WVLOG_E("DelegateTag rosenWebId is invalid");
         return nullptr;
     }
 
-    std::string fetchedNodeId = surface->GetUserData(DELEGATE_NODE_ID);
-    uint64_t nodeId = 0;
-    if (!fetchedNodeId.empty()) {
-        auto [ptr, ec] = std::from_chars(fetchedNodeId.data(),
-                                         fetchedNodeId.data() + fetchedNodeId.size(),
-                                         nodeId);
-        if (ec != std::errc{} || (ptr != fetchedNodeId.data() + fetchedNodeId.size())) {
-            WVLOG_E("DelegateDebug Failed to parse node id from string: %s", fetchedNodeId.c_str());
-            nodeId = 0;
-            return nullptr;
-        }
-    }
-
-    if (!uiContext) {
-        uiContext = SurfaceControl::GetRSUIContext();
-    }
-    if (!uiContext) {
-        WVLOG_E("DelegateModeDebugTag UIContext is nullptr");
-        return nullptr;
-    }
     ScopedTransaction scopedTransaction(uiContext, inProcess);
     auto surfaceNode = CreateSurfaceNode(name, uiContext, RSSurfaceNodeType::SELF_DRAWING_NODE, true);
     if (!surfaceNode) {
@@ -181,29 +147,27 @@ sptr<SurfaceControl> SurfaceControl::CreateFromWindow(NativeWindow* window, cons
     }
 
     if (inProcess) {
-        auto parentNode = WebDelegateSurfaceRegistry::Instance().GetSurfaceRsNode(nodeId);
+        auto parentNode = WebDelegateSurfaceRegistry::Instance().GetSurfaceRsNode(rosenWebId);
         if (!parentNode) {
-            WVLOG_E("DelegateDebug get parentNode failed, id=[%{public}" PRIu64 "]", nodeId);
+            WVLOG_E("DelegateTag get parentNode failed, id=%{public}" PRIu64, rosenWebId);
             return nullptr;
         }
         parentNode->OHOS::Rosen::RSNode::AddChild(surfaceNode, -1);
-        WVLOG_I("DelegateDebug CreateFromWindow success at client, nodeId: %{public}" PRIu64, nodeId);
+        WVLOG_I("DelegateTag CreateFromWindow success at main process, nodeId: %{public}" PRIu64, rosenWebId);
     } else {
-        AafwkBrowserClientAdapterImpl::GetInstance().UpdateDelegateContainerNode(nodeId, surfaceNode, true);
-        WVLOG_I("DelegateDebug CreateFromWindow success at gpu, nodeId: %{public}" PRIu64, nodeId);
+        AafwkBrowserClientAdapterImpl::GetInstance().UpdateDelegateContainerNode(rosenWebId, surfaceNode, true);
+        WVLOG_I("DelegateTag CreateFromWindow success at gpu process, nodeId: %{public}" PRIu64, rosenWebId);
     }
 
-    return sptr<SurfaceControl>::MakeSptr(std::move(surfaceNode), std::shared_ptr<OHOS::Rosen::RSNode>(), true, nodeId);
+    return sptr<SurfaceControl>::MakeSptr(
+        std::move(surfaceNode), std::shared_ptr<OHOS::Rosen::RSNode>(), true, rosenWebId, inProcess);
 }
 
 sptr<SurfaceControl> SurfaceControl::Create(const char* name,
     std::shared_ptr<OHOS::Rosen::RSUIContext> uiContext, bool inProcess)
 {
-    if (uiContext == nullptr) {
-        uiContext = SurfaceControl::GetRSUIContext();
-    }
     if (!uiContext) {
-        WVLOG_E("DelegateModeDebugTag UIContext is nullptr");
+        WVLOG_E("DelegateTag UIContext is nullptr");
         return nullptr;
     }
     ScopedTransaction scopedTransaction(uiContext, inProcess);
@@ -212,13 +176,14 @@ sptr<SurfaceControl> SurfaceControl::Create(const char* name,
         WVLOG_E("DelegateTag CreateSurfaceNode failed");
         return nullptr;
     }
-    return sptr<SurfaceControl>::MakeSptr(std::move(surfaceNode), std::shared_ptr<OHOS::Rosen::RSNode>(), false, 0);
+    return sptr<SurfaceControl>::MakeSptr(
+        std::move(surfaceNode), std::shared_ptr<OHOS::Rosen::RSNode>(), false, 0, inProcess);
 }
 
 SurfaceControl::SurfaceControl(std::shared_ptr<Rosen::RSSurfaceNode> surfaceNode,
-    std::shared_ptr<OHOS::Rosen::RSNode> parentNode, bool isRootSurface, uint64_t rosenWebNodeId)
+    std::shared_ptr<OHOS::Rosen::RSNode> parentNode, bool isRootSurface, uint64_t rosenWebNodeId, bool inProcess)
     : surfaceNode_(std::move(surfaceNode)), parentNode_(std::move(parentNode)), isRootSurface_(isRootSurface),
-      rosenWebNodeId_(rosenWebNodeId)
+      rosenWebNodeId_(rosenWebNodeId), inProcess_(inProcess)
 {
     if (surfaceNode_) {
         surfaceNode_->SetDelegateMode(true);
@@ -242,8 +207,29 @@ SurfaceControl::~SurfaceControl()
     if (instance != nullptr) {
         instance->UnRegisterNode(surfaceNode_);
     }
-    if (parentNode_) {
-        parentNode_->OHOS::Rosen::RSNode::RemoveChild(surfaceNode_);
+
+    if (IsRootSurface()) {
+        auto rosenWebId = GetRosenWebNodeId();
+        auto surfaceNodeId = surfaceNode_ ? surfaceNode_->GetId() : 0;
+        if (IsInProcess()) {
+            auto parentNode = WebDelegateSurfaceRegistry::Instance().GetSurfaceRsNode(rosenWebId);
+            if (!parentNode) {
+                WVLOG_E("DelegateTag get parentNode failed, id=%{public}llu",
+                    static_cast<unsigned long long>(rosenWebId));
+                return;
+            }
+            parentNode->OHOS::Rosen::RSNode::RemoveChild(surfaceNode_);
+            WVLOG_I("DelegateTag remove container node at main, rosenWebId: %{public}llu, surfaceNodeId: %{public}llu",
+                static_cast<unsigned long long>(rosenWebId), static_cast<unsigned long long>(surfaceNodeId));
+        } else {
+            AafwkBrowserClientAdapterImpl::GetInstance().UpdateDelegateContainerNode(rosenWebId, nullptr, false);
+            WVLOG_I("DelegateTag remove container node at gpu, rosenWebId: %{public}llu, surfaceNodeId: %{public}llu",
+                static_cast<unsigned long long>(rosenWebId), static_cast<unsigned long long>(surfaceNodeId));
+        }
+    } else {
+        if (parentNode_) {
+            parentNode_->OHOS::Rosen::RSNode::RemoveChild(surfaceNode_);
+        }
     }
 }
 
@@ -312,35 +298,62 @@ void SurfaceControl::SetSrcRect(float x, float y, float w, float h)
     surfaceNode_->SetDelegateSrcRect(x, y, w, h);
 }
 
-void SurfaceControl::SetBoundsInner(float x, float y, float w, float h)
+void SurfaceControl::SetBoundsInner(float x, float y, float w, float h, bool isRotate)
 {
     CHECK_NULL_POINTER(surfaceNode_);
-    surfaceNode_->SetBounds(x, y, w, h);
-
-    if (boundsModifier_) {
-        surfaceNode_->RemoveModifier(boundsModifier_);
+    if (isFirstSetBounds_ || !isRotate) {
+        isFirstSetBounds_ = false;
+        if (boundsModifier_) {
+            surfaceNode_->RemoveModifier(boundsModifier_);
+        }
+        auto modifier = std::make_shared<Rosen::ModifierNG::RSBoundsModifier>();
+        modifier->SetBounds({x, y, w, h});
+        surfaceNode_->AddModifier(modifier);
+        boundsModifier_ = modifier;
+    } else {
+        if (boundsModifier_) {
+            surfaceNode_->RemoveModifier(boundsModifier_);
+        }
     }
-    auto modifier = std::make_shared<Rosen::ModifierNG::RSBoundsModifier>();
-    modifier->SetBounds({x, y, w, h});
-    surfaceNode_->AddModifier(modifier);
-    boundsModifier_ = modifier;
+    surfaceNode_->SetBounds(x, y, w, h);
 }
 
-void SurfaceControl::SetDisplayRect(float x, float y, float w, float h)
+void SurfaceControl::SetDisplayRect(float x, float y, float w, float h, bool isRotate)
 {
     CHECK_NULL_POINTER(surfaceNode_);
     RS_TRACE_NAME_FMT("SurfaceControl:%s, node:[name: %s, id: %" PRIu64 "], rect[x:%.2f, y:%.2f, w:%.2f, h:%.2f]",
         __func__, surfaceNode_->GetName().c_str(), surfaceNode_->GetId(), x, y, w, h);
-    SetBoundsInner(x, y, w, h);
+    SetBoundsInner(x, y, w, h, isRotate);
     surfaceNode_->SetDelegateDstRect(x, y, w, h);
 }
 
-void SurfaceControl::SetBounds(float x, float y, float w, float h)
+bool SurfaceControl::GetStagedBounds(SurfaceRect& rect) const
+{
+    if (surfaceNode_ == nullptr) {
+        return false;
+    }
+    auto bounds = surfaceNode_->GetStagingProperties().GetBounds();
+    rect.x = bounds.x_;
+    rect.y = bounds.y_;
+    rect.w = bounds.z_;
+    rect.h = bounds.w_;
+    if (rect.w <= 0.0f || rect.h <= 0.0f) {
+        WVLOG_E("DelegateTag get staged bounds failed, name=%{public}s", surfaceNode_->GetName().c_str());
+        return false;
+    }
+    return true;
+}
+
+std::string SurfaceControl::GetName() const
+{
+    return surfaceNode_ ? surfaceNode_->GetName() : std::string();
+}
+
+void SurfaceControl::SetBounds(float x, float y, float w, float h, bool isRotate)
 {
     CHECK_NULL_POINTER(surfaceNode_);
     if (surfaceNode_->GetName().find("delegate_container") == std::string::npos) {
-        RS_TRACE_NAME_FMT("disable SetBounds for delegate_container, nodeId=%llu, [x:%.2f, y:%.2f, w:%.2f, h:%.2f]",
-            surfaceNode_->GetId(), x, y, w, h);
+        RS_TRACE_NAME_FMT("Skip SetBounds: name: %s", surfaceNode_->GetName().c_str());
         return;
     }
     if (w <= 0.0f || h <= 0.0f) {
@@ -349,7 +362,7 @@ void SurfaceControl::SetBounds(float x, float y, float w, float h)
     }
     RS_TRACE_NAME_FMT("SurfaceControl:%s, node:[name: %s, id: %" PRIu64 "], bounds[x:%.2f, y:%.2f, w:%.2f, h:%.2f]",
         __func__, surfaceNode_->GetName().c_str(), surfaceNode_->GetId(), x, y, w, h);
-    SetBoundsInner(x, y, w, h);
+    SetBoundsInner(x, y, w, h, isRotate);
     surfaceNode_->SetDelegateDstRect(x, y, w, h);
 }
 

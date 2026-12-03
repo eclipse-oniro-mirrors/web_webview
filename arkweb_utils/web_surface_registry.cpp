@@ -50,4 +50,23 @@ void WebDelegateSurfaceRegistry::RemoveSurfaceRsNode(uint64_t nodeId)
     nodeMap_.erase(nodeId);
 }
 
+WebGpuChannelRegistry& WebGpuChannelRegistry::Instance()
+{
+    static WebGpuChannelRegistry registry;
+    return registry;
+}
+
+void WebGpuChannelRegistry::SetGpuService(const sptr<IRemoteObject>& gpuService)
+{
+    std::unique_lock<std::shared_mutex> lock(mutex_);
+    gpuService_ = gpuService;
+    WVLOG_I("DelegateTag gpu service registered, remote = %{public}d", gpuService != nullptr);
+}
+
+sptr<IRemoteObject> WebGpuChannelRegistry::GetGpuService() const
+{
+    std::shared_lock<std::shared_mutex> lock(mutex_);
+    return gpuService_;
+}
+
 } // namespace OHOS::NWeb

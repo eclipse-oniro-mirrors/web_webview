@@ -29,6 +29,7 @@
 #include "transaction/rs_interfaces.h"
 #include "ui/rs_ui_context.h"
 #include "ui/rs_ui_context_manager.h"
+#include "web_surface_registry.h"
 #include "../../graphic_adapter/src/surface_control/interface/oh_surface_control.h"
 #include "../../../ohos_interface/ohos_glue/base/include/ark_web_errno.h"
 
@@ -66,6 +67,10 @@ BrowserHost::BrowserHost()
     memberFuncMap_[static_cast<uint32_t>(IBrowser::Message::UPDATE_DELEGATE_CONTAINER_NODE)] =
         [](BrowserHost* that, MessageParcel &data, MessageParcel &reply) {
             return that->HandleUpdateDelegateContainerNode(data, reply);
+        };
+    memberFuncMap_[static_cast<uint32_t>(IBrowser::Message::REGISTER_GPU_SERVICE)] =
+        [](BrowserHost* that, MessageParcel &data, MessageParcel &reply) {
+            return that->HandleRegisterGpuService(data, reply);
         };
 }
 
@@ -194,6 +199,17 @@ int BrowserHost::HandleUpdateDelegateContainerNode(MessageParcel &data, MessageP
         }
     }
     UpdateDelegateContainerNode(parentNodeId, surfaceNode, isAddNode);
+    return 0;
+}
+
+int32_t BrowserHost::HandleRegisterGpuService(MessageParcel &data, MessageParcel &reply)
+{
+    sptr<IRemoteObject> gpuService = data.ReadRemoteObject();
+    if (gpuService == nullptr) {
+        WVLOG_E("DelegateTag read gpuService failed");
+        return 0;
+    }
+    WebGpuChannelRegistry::Instance().SetGpuService(gpuService);
     return 0;
 }
 
