@@ -329,8 +329,7 @@ void OH_NativeArkWeb_ClearBlanklessLoadingCache(const char* key[], uint32_t size
  * The default value is 30 MB.
  * The value ranges from 0 to 100. If this parameter is set to 0, no cache capacity is available and the
  * functionality is disabled globally.
- * When the value is set to a number smaller than 0, the value 0 takes effect. When the value is set to a
- * number greater than 100, the value 100 takes effect.
+ * When the value is set to a number greater than 100, the value 100 takes effect.
  * @return The effective value that ranges from 0 MB to 100 MB.
  * @since 20
  */
