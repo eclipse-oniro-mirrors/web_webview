@@ -97,7 +97,7 @@ public:
 
     // Called by the NWeb delegate when a throttle handler is registered.
     // webContentsKey is the WebContents* value (opaque here).
-    void RegisterDispatcher(void* webContentsKey, ThrottleDispatcher dispatcher);
+    void RegisterDispatcher(const void* webContentsKey, ThrottleDispatcher dispatcher);
 
     // Called by the NWeb delegate on handler clear or Web destruction.
     void UnregisterDispatcher(void* webContentsKey);
@@ -121,7 +121,7 @@ private:
     ThrottleDispatcher FindDispatcher(void* webContentsKey);
 
     std::mutex mutex_;
-    std::unordered_map<void*, ThrottleDispatcher> dispatchers_;
+    std::unordered_map<const void*, ThrottleDispatcher> dispatchers_;
 };
 
 } // namespace arkweb
