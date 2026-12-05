@@ -367,6 +367,11 @@ extern "C" {
             WEBVIEWLOGE("new Web Scheme Handler failed");
             return -1;
         }
+        if (!nativeWebSchemeHandler->IsHandlerValid()) {
+            WEBVIEWLOGE("WebSchemeHandler creation failed: ArkWeb engine not ready");
+            FFIData::Release(nativeWebSchemeHandler->GetID());
+            return -1;
+        }
         return nativeWebSchemeHandler->GetID();
     }
 
