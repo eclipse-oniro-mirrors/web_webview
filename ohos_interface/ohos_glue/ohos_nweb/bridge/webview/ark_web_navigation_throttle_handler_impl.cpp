@@ -32,18 +32,28 @@ int32_t ArkWebNavigationThrottleHandlerImpl::OnThrottleEvent(int32_t stage,
     }
     OHOS::NWeb::NWebNavigationThrottleInfo nweb_info;
     if (info) {
-        nweb_info.url = ArkWebStringStructToClass(info->GetUrl());
+        ArkWebString stUrl = info->GetUrl();
+        nweb_info.url = ArkWebStringStructToClass(stUrl);
+        ArkWebStringStructRelease(stUrl);
         nweb_info.isMainFrame = info->IsMainFrame();
         nweb_info.hasUserGesture = info->HasUserGesture();
         nweb_info.isRendererInitiated = info->IsRendererInitiated();
         nweb_info.isRedirect = info->IsRedirect();
         nweb_info.pageTransition = info->GetPageTransition();
-        nweb_info.requestMethod = ArkWebStringStructToClass(info->GetRequestMethod());
+        ArkWebString stRequestMethod = info->GetRequestMethod();
+        nweb_info.requestMethod = ArkWebStringStructToClass(stRequestMethod);
+        ArkWebStringStructRelease(stRequestMethod);
         nweb_info.statusCode = info->GetStatusCode();
-        nweb_info.mimeType = ArkWebStringStructToClass(info->GetMimeType());
-        nweb_info.contentDisposition = ArkWebStringStructToClass(info->GetContentDisposition());
+        ArkWebString stMimeType = info->GetMimeType();
+        nweb_info.mimeType = ArkWebStringStructToClass(stMimeType);
+        ArkWebStringStructRelease(stMimeType);
+        ArkWebString stContentDisposition = info->GetContentDisposition();
+        nweb_info.contentDisposition = ArkWebStringStructToClass(stContentDisposition);
+        ArkWebStringStructRelease(stContentDisposition);
         nweb_info.errorCode = info->GetErrorCode();
-        nweb_info.errorDescription = ArkWebStringStructToClass(info->GetErrorDescription());
+        ArkWebString stErrorDescription = info->GetErrorDescription();
+        nweb_info.errorDescription = ArkWebStringStructToClass(stErrorDescription);
+        ArkWebStringStructRelease(stErrorDescription);
     }
 
     OHOS::NWeb::NWebThrottleAction action = nweb_handler_->OnThrottleEvent(

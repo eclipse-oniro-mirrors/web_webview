@@ -34,7 +34,7 @@ NavigationThrottleGlue* NavigationThrottleGlue::GetInstance()
 }
 
 void NavigationThrottleGlue::RegisterDispatcher(
-    void* webContentsKey, ThrottleDispatcher dispatcher)
+    const void* webContentsKey, ThrottleDispatcher dispatcher)
 {
     if (webContentsKey == nullptr) {
         return;

@@ -26,7 +26,8 @@ class ArkWebNavigationThrottleHandlerImpl : public ArkWebNavigationThrottleHandl
     IMPLEMENT_REFCOUNTING(ArkWebNavigationThrottleHandlerImpl);
 
 public:
-    ArkWebNavigationThrottleHandlerImpl(std::shared_ptr<OHOS::NWeb::NWebNavigationThrottleHandler> nweb_handler);
+    explicit ArkWebNavigationThrottleHandlerImpl(
+        std::shared_ptr<OHOS::NWeb::NWebNavigationThrottleHandler> nweb_handler);
     ~ArkWebNavigationThrottleHandlerImpl() = default;
 
     /**
