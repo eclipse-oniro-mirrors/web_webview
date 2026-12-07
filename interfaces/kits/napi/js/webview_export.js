@@ -2926,6 +2926,19 @@ Object.defineProperty(webview.WebviewController.prototype, 'OnMediaCastEnter', {
   }
 });
 
+Object.defineProperty(webview.WebviewController.prototype, 'OnCloseMediaCastPicker', {
+  value: function () {
+    console.log('webview_export OnCloseMediaCastPicker');
+    try {
+      avsession.AVCastPickerHelper.closeAll().catch((error) => {
+        console.log('webview_export OnCloseMediaCastPicker, closeAll fail: ', error);
+      })
+    } catch (error) {
+      console.log('webview_export OnCloseMediaCastPicker, fail:', error);
+    }
+  }
+});
+
 async function onPickerStateChange(avCastPicker) {
   // Listening to the picker status
   console.log('webview_export onPickerStateChange, enter');

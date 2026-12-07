@@ -1616,6 +1616,13 @@ public:
      */
     virtual bool OnSetWindowBounds(int32_t x, int32_t y,
                                    uint32_t w, uint32_t h, const std::string& state) { return false; }
+
+    /**
+     * @brief Notify the web component
+     *        to close the casting picker dialog.
+     *
+     */
+    virtual void OnCloseMediaCastPicker() {}
 };
 
 } // namespace OHOS::NWeb
