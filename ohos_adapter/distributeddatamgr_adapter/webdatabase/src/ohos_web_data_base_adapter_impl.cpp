@@ -165,12 +165,24 @@ void OhosWebDataBaseAdapterImpl::GetHttpAuthCredentials(const std::string& host,
         return;
     }
 
-    int32_t columnIndex;
+    int32_t columnIndex = -1;
     std::vector<uint8_t> passwordVector;
-    resultSet->GetColumnIndex(HTTPAUTH_USERNAME_COL, columnIndex);
-    resultSet->GetString(columnIndex, username);
-    resultSet->GetColumnIndex(HTTPAUTH_PASSWORD_COL, columnIndex);
-    resultSet->GetBlob(columnIndex, passwordVector);
+    int32_t errCode = resultSet->GetColumnIndex(HTTPAUTH_USERNAME_COL, columnIndex);
+    if (errCode == NativeRdb::E_OK) {
+        errCode = resultSet->GetString(columnIndex, username);
+    }
+    if (errCode != NativeRdb::E_OK) {
+        WVLOG_E("webdatabase get credential fail: get username failed, errCode=%{public}d", errCode);
+        return;
+    }
+    errCode = resultSet->GetColumnIndex(HTTPAUTH_PASSWORD_COL, columnIndex);
+    if (errCode == NativeRdb::E_OK) {
+        errCode = resultSet->GetBlob(columnIndex, passwordVector);
+    }
+    if (errCode != NativeRdb::E_OK) {
+        WVLOG_E("webdatabase get credential fail: get password failed, errCode=%{public}d", errCode);
+        return;
+    }
 
     if (passwordVector.size() > passwordSize - 1) {
         WVLOG_E("webdatabase get credential fail: pwd too long");

@@ -156,10 +156,15 @@ bool OhosWebPermissionDataBaseAdapterImpl::GetPermissionResultByOrigin(const std
         return false;
     }
 
-    int32_t columnIndex;
+    int32_t columnIndex = -1;
     int32_t resultVal = 0;
-    resultSet->GetColumnIndex(PERMISSION_RESULT_COL, columnIndex);
-    resultSet->GetInt(columnIndex, resultVal);
+    int32_t errCode = resultSet->GetColumnIndex(PERMISSION_RESULT_COL, columnIndex);
+    if (errCode == NativeRdb::E_OK) {
+        errCode = resultSet->GetInt(columnIndex, resultVal);
+    }
+    if (errCode != NativeRdb::E_OK) {
+        WVLOG_E("web permissions database get permission result failed, errCode=%{public}d", errCode);
+    }
     result = resultVal ? true : false;
     return true;
 }
@@ -238,12 +243,20 @@ void OhosWebPermissionDataBaseAdapterImpl::GetOriginsByPermission(const WebPermi
         WVLOG_E("web permissions database rdb store query failed");
         return;
     }
-    int32_t columnIndex;
-    resultSet->GetColumnIndex(PERMISSION_ORIGIN_COL, columnIndex);
+    int32_t columnIndex = -1;
+    int32_t errCode = resultSet->GetColumnIndex(PERMISSION_ORIGIN_COL, columnIndex);
+    if (errCode != NativeRdb::E_OK) {
+        WVLOG_E("web permissions database get column index failed, errCode=%{public}d", errCode);
+        return;
+    }
     WVLOG_I("web permission database origin columnIndex:%{public}d", columnIndex);
     do {
         std::string origin;
-        resultSet->GetString(columnIndex, origin);
+        errCode = resultSet->GetString(columnIndex, origin);
+        if (errCode != NativeRdb::E_OK) {
+            WVLOG_E("web permissions database get origin failed, errCode=%{public}d", errCode);
+            continue;
+        }
         origins.push_back(origin);
     } while (resultSet->GoToNextRow() == NativeRdb::E_OK);
 }
