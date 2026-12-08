@@ -23,6 +23,7 @@
 #undef private
 
 #include "iconsumer_surface.h"
+#include "ipc_object_stub.h"
 #include "surface.h"
 #include "native_window.h"
 #include "ui/rs_surface_node.h"
@@ -80,30 +81,35 @@ void OHSurfaceControlTest::TearDown(void)
     producerSurface_ = nullptr;
 }
 
-HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_CreateContainerSurfaceControl_WindowNull_001, TestSize.Level1)
+HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_CreateContainerSurfaceControl_TxnNull_001, TestSize.Level1)
 {
-    auto result = SurfaceControlUtils::CreateContainerSurfaceControl(nullptr, nullptr, "test_window", false);
+    // Null transaction: rosenWebId is 0 and uiContext is null → creation fails
+    auto result = SurfaceControlUtils::CreateContainerSurfaceControl(nullptr, "test_window", false);
     EXPECT_EQ(result, nullptr);
 }
 
-HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_CreateContainerSurfaceControl_SurfaceNull_002, TestSize.Level1)
+HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_CreateContainerSurfaceControl_NoUiContext_002, TestSize.Level1)
 {
-    if (mockWindow_) {
-        mockWindow_->surface = nullptr;
-        auto result = SurfaceControlUtils::CreateContainerSurfaceControl(
-            nullptr, reinterpret_cast<OHNativeWindow*>(mockWindow_), "test_window", false);
-        EXPECT_EQ(result, nullptr);
-    }
+    // A transaction created from a null window has no uiContext → creation fails
+    auto txn = SurfaceControlUtils::Transaction::CreateSurfaceTransaction(nullptr);
+    ASSERT_NE(txn, nullptr);
+    auto result = SurfaceControlUtils::CreateContainerSurfaceControl(txn, "test_window", false);
+    EXPECT_EQ(result, nullptr);
+    SurfaceControlUtils::Transaction::Delete(txn);
 }
 
-HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_CreateContainerSurfaceControl_Valid_003, TestSize.Level1)
+HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_CreateContainerSurfaceControl_InvalidRosenWebId_003, TestSize.Level1)
 {
     if (mockWindow_ && mockWindow_->surface) {
-        mockWindow_->surface->SetUserData("delegate_node_id", std::to_string(TEST_DELEGATE_NODE_ID));
+        // Transaction without delegate_node_id: rosenWebId stays 0 → creation fails
+        mockWindow_->surface->SetUserData("delegate_node_id", "");
         mockWindow_->surface->SetUserData("delegate_connect_to_render", "");
-        auto result = SurfaceControlUtils::CreateContainerSurfaceControl(
-            nullptr, reinterpret_cast<OHNativeWindow*>(mockWindow_), "test_window", false);
+        auto txn = SurfaceControlUtils::Transaction::CreateSurfaceTransaction(
+            reinterpret_cast<OHNativeWindow*>(mockWindow_));
+        ASSERT_NE(txn, nullptr);
+        auto result = SurfaceControlUtils::CreateContainerSurfaceControl(txn, "test_window", false);
         EXPECT_EQ(result, nullptr);
+        SurfaceControlUtils::Transaction::Delete(txn);
     }
 }
 
@@ -149,8 +155,9 @@ HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_Transaction_SetOnCommit_Removed_
 /**
  * @tc.name: OHSurfaceControl_CreateContainerSurfaceControl_WithTransaction_InProcess_013.
  * @tc.desc: Test CreateContainerSurfaceControl with a non-null transaction and inProcess=true.
- *           Verifies the transaction is bound (SetBindSurfaceControl(true)) and its inProcess
- *           flag is set, even when surface creation fails (null parent window).
+ *           Verifies the transaction inProcess flag is applied even when surface
+ *           creation fails (null uiContext, since the transaction was created with
+ *           a null window).
  * @tc.type: FUNC
  * @tc.require: issue#I16d68
  */
@@ -160,42 +167,14 @@ HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_CreateContainerSurfaceControl_Wi
     auto txn = SurfaceControlUtils::Transaction::CreateSurfaceTransaction(nullptr);
     ASSERT_NE(txn, nullptr);
     auto* txnImpl = reinterpret_cast<SurfaceTransaction*>(txn);
-    EXPECT_FALSE(txnImpl->IsBindSurfaceControl());
+    EXPECT_FALSE(txnImpl->IsInProcess());
 
-    auto result = SurfaceControlUtils::CreateContainerSurfaceControl(txn, nullptr, "test_window", true);
+    auto result = SurfaceControlUtils::CreateContainerSurfaceControl(txn, "test_window", true);
     EXPECT_EQ(result, nullptr);
-    // Transaction must be bound to surface control with inProcess=true
-    EXPECT_TRUE(txnImpl->IsBindSurfaceControl());
+    // The inProcess flag is propagated to the transaction
     EXPECT_TRUE(txnImpl->IsInProcess());
 
     SurfaceControlUtils::Transaction::Delete(txn);
-}
-
-/**
- * @tc.name: OHSurfaceControl_CreateContainerSurfaceControl_WithTransaction_NotInProcess_014.
- * @tc.desc: Test CreateContainerSurfaceControl with a non-null transaction and inProcess=false.
- *           Verifies the transaction binding flag and inProcess=false are both applied.
- * @tc.type: FUNC
- * @tc.require: issue#I16d68
- */
-HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_CreateContainerSurfaceControl_WithTransaction_NotInProcess_014,
-    TestSize.Level1)
-{
-    if (mockWindow_ && mockWindow_->surface) {
-        mockWindow_->surface->SetUserData("delegate_node_id", std::to_string(TEST_DELEGATE_NODE_ID));
-        mockWindow_->surface->SetUserData("delegate_connect_to_render", "");
-        auto txn = SurfaceControlUtils::Transaction::CreateSurfaceTransaction(nullptr);
-        ASSERT_NE(txn, nullptr);
-        auto* txnImpl = reinterpret_cast<SurfaceTransaction*>(txn);
-
-        auto result = SurfaceControlUtils::CreateContainerSurfaceControl(
-            txn, reinterpret_cast<OHNativeWindow*>(mockWindow_), "test_window", false);
-        EXPECT_EQ(result, nullptr);
-        EXPECT_TRUE(txnImpl->IsBindSurfaceControl());
-        EXPECT_FALSE(txnImpl->IsInProcess());
-
-        SurfaceControlUtils::Transaction::Delete(txn);
-    }
 }
 
 /**
@@ -215,45 +194,10 @@ HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_CreateChildSurfaceControl_WithTr
     // Child surface control creation fails because txn->GetRSUIContext() is null
     auto result = SurfaceControlUtils::CreateChildSurfaceControl(txn, "test_child", false);
     EXPECT_EQ(result, nullptr);
-    // CreateChildSurfaceControl does not modify the transaction binding flags
-    EXPECT_FALSE(txnImpl->IsBindSurfaceControl());
+    // CreateChildSurfaceControl does not modify the transaction flags
     EXPECT_FALSE(txnImpl->IsInProcess());
 
     SurfaceControlUtils::Transaction::Delete(txn);
-}
-
-/**
- * @tc.name: OHSurfaceControl_CreateChildSurfaceControl_NullTransaction_InProcess_016.
- * @tc.desc: Test CreateChildSurfaceControl with a null transaction and inProcess=true.
- *           With no transaction and no global RSUIContext, creation fails and returns nullptr.
- * @tc.type: FUNC
- * @tc.require: issue#I16d68
- */
-HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_CreateChildSurfaceControl_NullTransaction_InProcess_016,
-    TestSize.Level1)
-{
-    auto result = SurfaceControlUtils::CreateChildSurfaceControl(nullptr, "test_child", true);
-    EXPECT_EQ(result, nullptr);
-}
-
-/**
- * @tc.name: OHSurfaceControl_CreateContainerSurfaceControl_InProcess_ParentNotFound_017.
- * @tc.desc: Test CreateContainerSurfaceControl with inProcess=true and a valid parent window.
- *           The WebDelegateSurfaceRegistry does not contain the node, so the client-side
- *           parent lookup fails and creation returns nullptr.
- * @tc.type: FUNC
- * @tc.require: issue#I16d68
- */
-HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_CreateContainerSurfaceControl_InProcess_ParentNotFound_017,
-    TestSize.Level1)
-{
-    if (mockWindow_ && mockWindow_->surface) {
-        mockWindow_->surface->SetUserData("delegate_node_id", std::to_string(TEST_DELEGATE_NODE_ID));
-        mockWindow_->surface->SetUserData("delegate_connect_to_render", "");
-        auto result = SurfaceControlUtils::CreateContainerSurfaceControl(
-            nullptr, reinterpret_cast<OHNativeWindow*>(mockWindow_), "test_window", true);
-        EXPECT_EQ(result, nullptr);
-    }
 }
 
 /**
@@ -316,6 +260,160 @@ HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_UpdateDelegateContainerNodeOnCli
 {
     SurfaceControlUtils::UpdateDelegateContainerNodeOnClient(100, nullptr, false);
     // Should not crash
+}
+
+/**
+ * @tc.name: OHSurfaceControl_Transaction_Delete_NullTransaction_019.
+ * @tc.desc: Test SurfaceControlUtils::Transaction::Delete with a null transaction:
+ *           it must be a no-op without crash.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_Transaction_Delete_NullTransaction_019, TestSize.Level1)
+{
+    SurfaceControlUtils::Transaction::Delete(nullptr);
+    EXPECT_TRUE(true);
+}
+
+/**
+ * @tc.name: OHSurfaceControl_Transaction_Delete_InvalidRosenWebId_020.
+ * @tc.desc: Test Delete for a transaction without a rosenWebId (id=0): it is not
+ *           registered in the map, Delete must not crash.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_Transaction_Delete_InvalidRosenWebId_020, TestSize.Level1)
+{
+    auto txn = SurfaceControlUtils::Transaction::CreateSurfaceTransaction(nullptr);
+    ASSERT_NE(txn, nullptr);
+    EXPECT_EQ(reinterpret_cast<SurfaceTransaction*>(txn)->GetRosenWebId(), 0u);
+    SurfaceControlUtils::Transaction::Delete(txn);
+    EXPECT_TRUE(true);
+}
+
+/**
+ * @tc.name: OHSurfaceControl_Transaction_Commit_NullAndInvalid_021.
+ * @tc.desc: Test SurfaceControlUtils::Transaction::Commit with a null transaction
+ *           and with a transaction without uiContext (both must not crash); the
+ *           rotation animation runs as a no-op when no rotation is pending.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_Transaction_Commit_NullAndInvalid_021, TestSize.Level1)
+{
+    SurfaceControlUtils::Transaction::Commit(nullptr);
+
+    auto txn = SurfaceControlUtils::Transaction::CreateSurfaceTransaction(nullptr);
+    ASSERT_NE(txn, nullptr);
+    SurfaceControlUtils::Transaction::Commit(txn);
+    SurfaceControlUtils::Transaction::Delete(txn);
+    EXPECT_TRUE(true);
+}
+
+/**
+ * @tc.name: OHSurfaceControl_CreateContainerSurfaceControl_Valid_022.
+ * @tc.desc: Test CreateContainerSurfaceControl/CreateChildSurfaceControl success
+ *           path: a transaction created from a window carrying the delegate user
+ *           data (valid rosenWebId + uiContext) creates surface controls bound to
+ *           the rosenWebId, released by SurfaceControlUtils::Release.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_CreateContainerSurfaceControl_Valid_022, TestSize.Level1)
+{
+    if (mockWindow_ && mockWindow_->surface) {
+        sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+        uint64_t handle = reinterpret_cast<uint64_t>(mockRemote.GetRefPtr());
+        mockWindow_->surface->SetUserData("delegate_connect_to_render", std::to_string(handle));
+        mockWindow_->surface->SetUserData("delegate_node_id", std::to_string(TEST_DELEGATE_NODE_ID));
+
+        auto txn = SurfaceControlUtils::Transaction::CreateSurfaceTransaction(
+            reinterpret_cast<OHNativeWindow*>(mockWindow_));
+        ASSERT_NE(txn, nullptr);
+        auto* txnImpl = reinterpret_cast<SurfaceTransaction*>(txn);
+        EXPECT_EQ(txnImpl->GetRosenWebId(), TEST_DELEGATE_NODE_ID);
+
+        // Provide a valid uiContext through the RSUIContextManager
+        auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
+        manager.isMultiInstanceOpen_ = true;
+        sptr<IRemoteObject> contextRemote = new OHOS::IPCObjectStub();
+        auto uiContext = manager.CreateRSUIContext(contextRemote);
+        ASSERT_NE(uiContext, nullptr);
+        txnImpl->uiContext_ = uiContext;
+
+        // Container surface control (gpu process branch)
+        auto container = SurfaceControlUtils::CreateContainerSurfaceControl(txn, "delegate_container", false);
+        ASSERT_NE(container, nullptr);
+        auto* containerCtrl = reinterpret_cast<SurfaceControl*>(container);
+        EXPECT_TRUE(containerCtrl->IsRootSurface());
+        EXPECT_EQ(containerCtrl->GetRosenWebNodeId(), TEST_DELEGATE_NODE_ID);
+        EXPECT_FALSE(containerCtrl->IsInProcess());
+        EXPECT_EQ(containerCtrl->GetName(), "delegate_container");
+
+        // Child surface control on the same transaction
+        auto child = SurfaceControlUtils::CreateChildSurfaceControl(txn, "test_child", false);
+        ASSERT_NE(child, nullptr);
+        auto* childCtrl = reinterpret_cast<SurfaceControl*>(child);
+        EXPECT_FALSE(childCtrl->IsRootSurface());
+
+        SurfaceControlUtils::Release(container);
+        SurfaceControlUtils::Release(child);
+
+        manager.isMultiInstanceOpen_ = false;
+        SurfaceControlUtils::Transaction::Delete(txn);
+        mockWindow_->surface->SetUserData("delegate_node_id", "");
+        SurfaceControl::SetConnectToRenderObject(nullptr);
+    }
+}
+
+/**
+ * @tc.name: OHSurfaceControl_Transaction_Registry_Overwrite_023.
+ * @tc.desc: Test the rosenWebId → SurfaceTransaction registry: a transaction created
+ *           from a window with delegate_node_id is registered (rosenWebId parsed), a
+ *           re-created transaction takes over the registry slot of its rosenWebId,
+ *           and deleting the live transaction removes the entry. A rosenWebId maps to
+ *           at most one live transaction, so a stale Delete is a safe no-op.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(OHSurfaceControlTest, OHSurfaceControl_Transaction_Registry_Overwrite_023, TestSize.Level1)
+{
+    // Id 0 is never registered
+    EXPECT_EQ(SurfaceControlUtils::Transaction::GetSurfaceTransactionByRosenWebId(0), nullptr);
+
+    if (mockWindow_ && mockWindow_->surface) {
+        sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+        uint64_t handle = reinterpret_cast<uint64_t>(mockRemote.GetRefPtr());
+        mockWindow_->surface->SetUserData("delegate_connect_to_render", std::to_string(handle));
+        mockWindow_->surface->SetUserData("delegate_node_id", std::to_string(TEST_DELEGATE_NODE_ID));
+
+        auto txn1 = SurfaceControlUtils::Transaction::CreateSurfaceTransaction(
+            reinterpret_cast<OHNativeWindow*>(mockWindow_));
+        ASSERT_NE(txn1, nullptr);
+        // The rosenWebId is parsed from delegate_node_id and the transaction is registered
+        EXPECT_EQ(reinterpret_cast<SurfaceTransaction*>(txn1)->GetRosenWebId(), TEST_DELEGATE_NODE_ID);
+        EXPECT_EQ(SurfaceControlUtils::Transaction::GetSurfaceTransactionByRosenWebId(TEST_DELEGATE_NODE_ID), txn1);
+
+        auto txn2 = SurfaceControlUtils::Transaction::CreateSurfaceTransaction(
+            reinterpret_cast<OHNativeWindow*>(mockWindow_));
+        ASSERT_NE(txn2, nullptr);
+
+        // The newest transaction wins the registry slot
+        EXPECT_EQ(SurfaceControlUtils::Transaction::GetSurfaceTransactionByRosenWebId(TEST_DELEGATE_NODE_ID), txn2);
+
+        // Deleting the live transaction clears the registry
+        SurfaceControlUtils::Transaction::Delete(txn2);
+        EXPECT_EQ(SurfaceControlUtils::Transaction::GetSurfaceTransactionByRosenWebId(TEST_DELEGATE_NODE_ID),
+            nullptr);
+
+        // Deleting the stale (already replaced) transaction is a no-op on the registry
+        SurfaceControlUtils::Transaction::Delete(txn1);
+        EXPECT_EQ(SurfaceControlUtils::Transaction::GetSurfaceTransactionByRosenWebId(TEST_DELEGATE_NODE_ID),
+            nullptr);
+
+        mockWindow_->surface->SetUserData("delegate_node_id", "");
+        SurfaceControl::SetConnectToRenderObject(nullptr);
+    }
 }
 
 } // namespace OHOS::NWeb

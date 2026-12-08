@@ -213,7 +213,7 @@ void BrowserClient::UpdateDelegateContainerNode(uint64_t parentNodeId,
     }
     sptr<IRemoteObject> remote = Remote();
     if (remote == nullptr) {
-        WVLOG_E("DelegateTag Remote is NULL.");
+        WVLOG_E("DelegateTag remote is nullptr");
         return;
     }
 
@@ -223,6 +223,36 @@ void BrowserClient::UpdateDelegateContainerNode(uint64_t parentNodeId,
         WVLOG_E("SendRequest failed, error code = %{public}d", ret);
     }
     return;
+}
+
+void BrowserClient::RegisterGpuService(const sptr<IRemoteObject>& gpuService)
+{
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    if (!WriteInterfaceToken(data)) {
+        WVLOG_E("DelegateTag Write token failed");
+        return;
+    }
+    if (gpuService == nullptr) {
+        WVLOG_E("DelegateTag gpuService is nullptr");
+        return;
+    }
+    if (!data.WriteRemoteObject(gpuService)) {
+        WVLOG_E("DelegateTag writeRemoteObject failed");
+        return;
+    }
+    sptr<IRemoteObject> remote = Remote();
+    if (remote == nullptr) {
+        WVLOG_E("DelegateTag remote is nullptr");
+        return;
+    }
+    int32_t ret = remote->SendRequest(
+        static_cast<uint32_t>(IBrowser::Message::REGISTER_GPU_SERVICE), data, reply, option);
+    if (ret != NO_ERROR) {
+        WVLOG_E("DelegateTag SendRequest failed, error code = %{public}d", ret);
+        return;
+    }
 }
 
 AafwkBrowserClientAdapterImpl::AafwkBrowserClientAdapterImpl() {}

@@ -53,7 +53,7 @@ public:
     ~SurfaceControlUtils() = delete;
 
     static OH_SurfaceControl* CreateContainerSurfaceControl(
-        OH_SurfaceTransaction* transaction, NativeWindow* parent, const char* name, bool inProcess);
+        OH_SurfaceTransaction* transaction, const char* name, bool inProcess);
     static OH_SurfaceControl* CreateChildSurfaceControl(
         OH_SurfaceTransaction* transaction, const char* name, bool inProcess);
     static void UpdateDelegateContainerNodeOnClient(uint64_t parentNodeId,
@@ -141,6 +141,8 @@ public:
 
         static void ClearBufferQueueCache(
             OH_SurfaceTransaction* transaction, OH_SurfaceControl* surfaceControl, bool cleanAll);
+
+        static OH_SurfaceTransaction* GetSurfaceTransactionByRosenWebId(uint64_t rosenWebId);
     };
 };
 } // namespace NWeb

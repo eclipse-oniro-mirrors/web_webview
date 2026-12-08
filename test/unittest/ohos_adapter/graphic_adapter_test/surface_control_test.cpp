@@ -81,127 +81,161 @@ void SurfaceControlTest::TearDown(void)
 }
 
 /**
- * @tc.name: SurfaceControl_CreateFromWindow_WindowNull_001.
- * @tc.desc: Test CreateFromWindow when window is nullptr.
+ * @tc.name: SurfaceControl_CreateFromWindow_UiContextNull_001.
+ * @tc.desc: Test CreateFromWindow when uiContext is nullptr.
  * @tc.type: FUNC
  * @tc.require: issue#5183
  */
-HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_WindowNull_001, TestSize.Level1)
+HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_UiContextNull_001, TestSize.Level1)
 {
-    auto result = SurfaceControl::CreateFromWindow(nullptr, "test_window", nullptr, false);
+    auto result = SurfaceControl::CreateFromWindow(123456, "test_window", nullptr, false);
     EXPECT_EQ(result, nullptr);
 }
 
 /**
- * @tc.name: SurfaceControl_CreateFromWindow_SurfaceNull_002.
- * @tc.desc: Test CreateFromWindow when window->surface is nullptr.
+ * @tc.name: SurfaceControl_CreateFromWindow_RosenWebIdZero_002.
+ * @tc.desc: Test CreateFromWindow when rosenWebId is 0 (invalid id) with a valid uiContext.
  * @tc.type: FUNC
  * @tc.require: issue#5183
  */
-HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_SurfaceNull_002, TestSize.Level1)
+HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_RosenWebIdZero_002, TestSize.Level1)
 {
-    mockWindow_->surface = nullptr;
-    auto result = SurfaceControl::CreateFromWindow(mockWindow_, "test_window", nullptr, false);
+    auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
+    manager.isMultiInstanceOpen_ = true;
+    sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+    auto uiContext = manager.CreateRSUIContext(mockRemote);
+    ASSERT_NE(uiContext, nullptr);
+
+    auto result = SurfaceControl::CreateFromWindow(0, "test_window", uiContext, false);
     EXPECT_EQ(result, nullptr);
+
+    manager.isMultiInstanceOpen_ = false;
 }
 
 /**
- * @tc.name: SurfaceControl_CreateFromWindow_NodeIdZero_003.
- * @tc.desc: Test CreateFromWindow when nodeId is 0.
+ * @tc.name: SurfaceControl_CreateFromWindow_InProcess_ParentFound_003.
+ * @tc.desc: Test CreateFromWindow with inProcess=true and a parent node registered in
+ *           WebDelegateSurfaceRegistry: the surface node is attached to the parent.
  * @tc.type: FUNC
  * @tc.require: issue#5183
  */
-HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_NodeIdZero_003, TestSize.Level1)
+HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_InProcess_ParentFound_003, TestSize.Level1)
 {
-    if (mockWindow_ && mockWindow_->surface) {
-        mockWindow_->surface->SetUserData("delegate_node_id", "");
-        auto result = SurfaceControl::CreateFromWindow(mockWindow_, "test_window", nullptr, false);
-        EXPECT_EQ(result, nullptr);
-    }
+    auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
+    manager.isMultiInstanceOpen_ = true;
+    sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+    auto uiContext = manager.CreateRSUIContext(mockRemote);
+    ASSERT_NE(uiContext, nullptr);
+
+    // Register a parent node carrying the UI context under the rosenWebId
+    OHOS::Rosen::RSSurfaceNodeConfig parentConfig;
+    parentConfig.SurfaceNodeName = "create_parent_node";
+    auto parentNode = OHOS::Rosen::RSSurfaceNode::Create(parentConfig, false, uiContext);
+    ASSERT_NE(parentNode, nullptr);
+    uint64_t rosenWebId = parentNode->GetId();
+    WebDelegateSurfaceRegistry::Instance().SetSurfaceRsNode(rosenWebId, parentNode);
+
+    auto result = SurfaceControl::CreateFromWindow(rosenWebId, "test_window", uiContext, true);
+    ASSERT_NE(result, nullptr);
+    EXPECT_TRUE(result->IsRootSurface());
+    EXPECT_EQ(result->GetRosenWebNodeId(), rosenWebId);
+    EXPECT_TRUE(result->IsInProcess());
+    EXPECT_EQ(parentNode->GetChildren().size(), 1u);
+
+    WebDelegateSurfaceRegistry::Instance().RemoveSurfaceRsNode(rosenWebId);
+    manager.isMultiInstanceOpen_ = false;
 }
 
 /**
- * @tc.name: SurfaceControl_CreateFromWindow_FetchedNodeIdEmpty_004.
- * @tc.desc: Test CreateFromWindow when fetchedNodeId is empty string.
+ * @tc.name: SurfaceControl_CreateFromWindow_InProcess_ParentNotFound_004.
+ * @tc.desc: Test CreateFromWindow with inProcess=true but no parent registered in
+ *           WebDelegateSurfaceRegistry: client-side parent lookup fails.
  * @tc.type: FUNC
  * @tc.require: issue#5183
  */
-HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_FetchedNodeIdEmpty_004, TestSize.Level1)
+HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_InProcess_ParentNotFound_004, TestSize.Level1)
 {
-    if (mockWindow_ && mockWindow_->surface) {
-        mockWindow_->surface->SetUserData("delegate_node_id", "");
-        auto result = SurfaceControl::CreateFromWindow(mockWindow_, "test_window", nullptr, false);
-        EXPECT_EQ(result, nullptr);
-    }
-}
+    auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
+    manager.isMultiInstanceOpen_ = true;
+    sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+    auto uiContext = manager.CreateRSUIContext(mockRemote);
+    ASSERT_NE(uiContext, nullptr);
 
-/**
- * @tc.name: SurfaceControl_CreateFromWindow_FetchedNodeIdValid_005.
- * @tc.desc: Test CreateFromWindow when fetchedNodeId is valid.
- * @tc.type: FUNC
- * @tc.require: issue#5183
- */
-HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_FetchedNodeIdValid_005, TestSize.Level1)
-{
-    uint64_t validNodeId = 123456;
-    
-    if (mockWindow_ && mockWindow_->surface) {
-        mockWindow_->surface->SetUserData("delegate_node_id", std::to_string(validNodeId));
-        mockWindow_->surface->SetUserData("delegate_connect_to_render", "");
-        auto result = SurfaceControl::CreateFromWindow(mockWindow_, "test_window", nullptr, false);
-        EXPECT_EQ(result, nullptr);
-    }
-}
-
-/**
- * @tc.name: SurfaceControl_CreateFromWindow_RSHandleEmpty_006.
- * @tc.desc: Test CreateFromWindow when fetchedRSHandle is empty.
- * @tc.type: FUNC
- * @tc.require: issue#5183
- */
-HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_RSHandleEmpty_006, TestSize.Level1)
-{
-    uint64_t validNodeId = 123456;
-    
-    if (mockWindow_ && mockWindow_->surface) {
-        mockWindow_->surface->SetUserData("delegate_node_id", std::to_string(validNodeId));
-        mockWindow_->surface->SetUserData("delegate_connect_to_render", "");
-        auto result = SurfaceControl::CreateFromWindow(mockWindow_, "test_window", nullptr, false);
-        EXPECT_EQ(result, nullptr);
-    }
-}
-
-/**
- * @tc.name: SurfaceControl_CreateFromWindow_RSHandleZero_007.
- * @tc.desc: Test CreateFromWindow when fetchedRSHandle is "0".
- * @tc.type: FUNC
- * @tc.require: issue#5183
- */
-HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_RSHandleZero_007, TestSize.Level1)
-{
-    uint64_t validNodeId = 123456;
-    
-    if (mockWindow_ && mockWindow_->surface) {
-        mockWindow_->surface->SetUserData("delegate_node_id", std::to_string(validNodeId));
-        mockWindow_->surface->SetUserData("delegate_connect_to_render", "0");
-        auto result = SurfaceControl::CreateFromWindow(mockWindow_, "test_window", nullptr, false);
-        EXPECT_EQ(result, nullptr);
-    }
-}
-
-/**
- * @tc.name: SurfaceControl_GetRSUIContext_DirectorNullConnectNull_010.
- * @tc.desc: Test GetRSUIContext when rsUIDirector_ is null and connectToRender_ is null.
- * @tc.type: FUNC
- * @tc.require: issue#5183
- */
-HWTEST_F(SurfaceControlTest, SurfaceControl_GetRSUIContext_DirectorNullConnectNull_010, TestSize.Level1)
-{
-    SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
-    
-    auto result = SurfaceControl::GetRSUIContext();
+    // No parent registered under rosenWebId 123456
+    auto result = SurfaceControl::CreateFromWindow(123456, "test_window", uiContext, true);
     EXPECT_EQ(result, nullptr);
+
+    manager.isMultiInstanceOpen_ = false;
+}
+
+/**
+ * @tc.name: SurfaceControl_CreateFromWindow_GpuProcess_NoHost_005.
+ * @tc.desc: Test CreateFromWindow with inProcess=false (gpu process) while the browser
+ *           host is not registered: UpdateDelegateContainerNode is a no-op and the
+ *           surface control is still created.
+ * @tc.type: FUNC
+ * @tc.require: issue#5183
+ */
+HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_GpuProcess_NoHost_005, TestSize.Level1)
+{
+    auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
+    manager.isMultiInstanceOpen_ = true;
+    sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+    auto uiContext = manager.CreateRSUIContext(mockRemote);
+    ASSERT_NE(uiContext, nullptr);
+
+    auto result = SurfaceControl::CreateFromWindow(123456, "test_window", uiContext, false);
+    ASSERT_NE(result, nullptr);
+    EXPECT_TRUE(result->IsRootSurface());
+    EXPECT_EQ(result->GetRosenWebNodeId(), 123456u);
+    EXPECT_FALSE(result->IsInProcess());
+
+    manager.isMultiInstanceOpen_ = false;
+}
+
+/**
+ * @tc.name: SurfaceControl_CreateFromWindow_NameAndStagedBounds_007.
+ * @tc.desc: Test CreateFromWindow gpu path: the created surface control exposes the
+ *           node name via GetName and GetStagedBounds reflects the default bounds.
+ * @tc.type: FUNC
+ * @tc.require: issue#5183
+ */
+HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_NameAndStagedBounds_007, TestSize.Level1)
+{
+    auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
+    manager.isMultiInstanceOpen_ = true;
+    sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+    auto uiContext = manager.CreateRSUIContext(mockRemote);
+    ASSERT_NE(uiContext, nullptr);
+
+    auto result = SurfaceControl::CreateFromWindow(123456, "delegate_container", uiContext, false);
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(result->GetName(), "delegate_container");
+
+    SurfaceRect rect;
+    // Default staged bounds are 0 → GetStagedBounds fails
+    EXPECT_FALSE(result->GetStagedBounds(rect));
+
+    manager.isMultiInstanceOpen_ = false;
+}
+
+/**
+ * @tc.name: SurfaceControl_SetConnectToRenderObject_010.
+ * @tc.desc: Test SetConnectToRenderObject/GetConnectToRenderObject round trip.
+ * @tc.type: FUNC
+ * @tc.require: issue#5183
+ */
+HWTEST_F(SurfaceControlTest, SurfaceControl_SetConnectToRenderObject_010, TestSize.Level1)
+{
+    SurfaceControl::SetConnectToRenderObject(nullptr);
+    EXPECT_EQ(SurfaceControl::GetConnectToRenderObject(), nullptr);
+
+    sptr<IRemoteObject> remote = new OHOS::IPCObjectStub();
+    SurfaceControl::SetConnectToRenderObject(remote);
+    EXPECT_EQ(SurfaceControl::GetConnectToRenderObject().GetRefPtr(), remote.GetRefPtr());
+
+    SurfaceControl::SetConnectToRenderObject(nullptr);
+    EXPECT_EQ(SurfaceControl::GetConnectToRenderObject(), nullptr);
 }
 
 /**
@@ -491,33 +525,14 @@ HWTEST_F(SurfaceControlTest, RSSurfaceNode_ClearChildrenTest_031, TestSize.Level
 }
 
 /**
- * @tc.name: SurfaceControl_CreateFromWindow_ValidNodeIdUiContextNull_032.
- * @tc.desc: Test CreateFromWindow when nodeId is valid but uiContext is null (line 179 branch).
- * @tc.type: FUNC
- * @tc.require: issue#5183
- */
-HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_ValidNodeIdUiContextNull_032, TestSize.Level1)
-{
-    SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
-
-    if (mockWindow_ && mockWindow_->surface) {
-        mockWindow_->surface->SetUserData("delegate_node_id", "123456");
-        auto result = SurfaceControl::CreateFromWindow(mockWindow_, "test_window", nullptr, false);
-        EXPECT_EQ(result, nullptr);
-    }
-}
-
-/**
  * @tc.name: SurfaceControl_Create_UiContextNull_033.
- * @tc.desc: Test Create when uiContext is null (line 209 branch).
+ * @tc.desc: Test Create when uiContext is null (early return).
  * @tc.type: FUNC
  * @tc.require: issue#5183
  */
 HWTEST_F(SurfaceControlTest, SurfaceControl_Create_UiContextNull_033, TestSize.Level1)
 {
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
 
     auto result = SurfaceControl::Create("test_create", nullptr, false);
     EXPECT_EQ(result, nullptr);
@@ -541,7 +556,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_Constructor_SurfaceNodeNonNullParent
 
     if (surfaceNode && parentSurfaceNode) {
         std::shared_ptr<OHOS::Rosen::RSNode> parentNode = parentSurfaceNode;
-        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), std::move(parentNode), true, 0);
+        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), std::move(parentNode), true, 0, false);
         EXPECT_NE(sc, nullptr);
         EXPECT_NE(sc->surfaceNode_, nullptr);
         EXPECT_NE(sc->parentNode_, nullptr);
@@ -564,7 +579,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_Constructor_SurfaceNodeNonNullParent
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
 
     if (surfaceNode) {
-        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
         EXPECT_NE(sc, nullptr);
         EXPECT_NE(sc->surfaceNode_, nullptr);
         EXPECT_EQ(sc->parentNode_, nullptr);
@@ -582,7 +597,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_Constructor_SurfaceNodeNonNullParent
  */
 HWTEST_F(SurfaceControlTest, SurfaceControl_Constructor_SurfaceNodeNull_036, TestSize.Level1)
 {
-    sptr<SurfaceControl> sc = new SurfaceControl(nullptr, nullptr, false, 0);
+    sptr<SurfaceControl> sc = new SurfaceControl(nullptr, nullptr, false, 0, false);
     EXPECT_NE(sc, nullptr);
     EXPECT_EQ(sc->surfaceNode_, nullptr);
     EXPECT_EQ(sc->parentNode_, nullptr);
@@ -591,7 +606,9 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_Constructor_SurfaceNodeNull_036, Tes
 
 /**
  * @tc.name: SurfaceControl_Destructor_ParentNonNull_037.
- * @tc.desc: Test destructor when parentNode is non-null (line 247 branch: RemoveChild called).
+ * @tc.desc: Test destructor when parentNode is non-null for a non-root surface: the
+ *           child is removed from parentNode_ (root surfaces are unparented through
+ *           the rosenWebId registry or the browser host instead).
  * @tc.type: FUNC
  * @tc.require: issue#5183
  */
@@ -612,7 +629,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_Destructor_ParentNonNull_037, TestSi
         EXPECT_EQ(parentRef->GetChildren().size(), 1u);
 
         std::shared_ptr<OHOS::Rosen::RSNode> parentNode = parentSurfaceNode;
-        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), std::move(parentNode), true, 0);
+        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), std::move(parentNode), false, 0, false);
 
         sc = nullptr;
         EXPECT_EQ(parentRef->GetChildren().size(), 0);
@@ -632,7 +649,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_Destructor_ParentNull_038, TestSize.
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
 
     if (surfaceNode) {
-        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
         EXPECT_NE(sc, nullptr);
         sc = nullptr;
     }
@@ -646,7 +663,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_Destructor_ParentNull_038, TestSize.
  */
 HWTEST_F(SurfaceControlTest, SurfaceControl_Destructor_SurfaceNodeNull_039, TestSize.Level1)
 {
-    sptr<SurfaceControl> sc = new SurfaceControl(nullptr, nullptr, false, 0);
+    sptr<SurfaceControl> sc = new SurfaceControl(nullptr, nullptr, false, 0, false);
     EXPECT_NE(sc, nullptr);
     sc = nullptr;
 }
@@ -679,8 +696,9 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetParent_OldParentNonNullNewParentV
 
         std::shared_ptr<OHOS::Rosen::RSNode> oldParentNode = oldParentSurfaceNode;
         sptr<SurfaceControl> childSc = new SurfaceControl(
-            std::move(childSurfaceNode), std::move(oldParentNode), true, 0);
-        sptr<SurfaceControl> newParentSc = new SurfaceControl(std::move(newParentSurfaceNode), nullptr, false, 0);
+            std::move(childSurfaceNode), std::move(oldParentNode), true, 0, false);
+        sptr<SurfaceControl> newParentSc = new SurfaceControl(
+            std::move(newParentSurfaceNode), nullptr, false, 0, false);
 
         childSc->SetParent(newParentSc.GetRefPtr());
 
@@ -707,8 +725,9 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetParent_OldParentNullNewParentVali
     auto newParentSurfaceNode = OHOS::Rosen::RSSurfaceNode::Create(newParentConfig, false);
 
     if (childSurfaceNode && newParentSurfaceNode) {
-        sptr<SurfaceControl> childSc = new SurfaceControl(std::move(childSurfaceNode), nullptr, false, 0);
-        sptr<SurfaceControl> newParentSc = new SurfaceControl(std::move(newParentSurfaceNode), nullptr, false, 0);
+        sptr<SurfaceControl> childSc = new SurfaceControl(std::move(childSurfaceNode), nullptr, false, 0, false);
+        sptr<SurfaceControl> newParentSc = new SurfaceControl(
+            std::move(newParentSurfaceNode), nullptr, false, 0, false);
 
         childSc->SetParent(newParentSc.GetRefPtr());
 
@@ -738,7 +757,8 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetParent_NewParentNull_042, TestSiz
         parentSurfaceNode->AddChild(childSurfaceNode, -1);
 
         std::shared_ptr<OHOS::Rosen::RSNode> parentNode = parentSurfaceNode;
-        sptr<SurfaceControl> childSc = new SurfaceControl(std::move(childSurfaceNode), std::move(parentNode), true, 0);
+        sptr<SurfaceControl> childSc = new SurfaceControl(
+            std::move(childSurfaceNode), std::move(parentNode), true, 0, false);
 
         childSc->SetParent(nullptr);
 
@@ -759,8 +779,8 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetParent_NewParentNonNullSurfaceNod
     auto childSurfaceNode = OHOS::Rosen::RSSurfaceNode::Create(childConfig, false);
 
     if (childSurfaceNode) {
-        sptr<SurfaceControl> childSc = new SurfaceControl(std::move(childSurfaceNode), nullptr, false, 0);
-        sptr<SurfaceControl> nullSurfaceParentSc = new SurfaceControl(nullptr, nullptr, false, 0);
+        sptr<SurfaceControl> childSc = new SurfaceControl(std::move(childSurfaceNode), nullptr, false, 0, false);
+        sptr<SurfaceControl> nullSurfaceParentSc = new SurfaceControl(nullptr, nullptr, false, 0, false);
 
         childSc->SetParent(nullSurfaceParentSc.GetRefPtr());
 
@@ -777,7 +797,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetParent_NewParentNonNullSurfaceNod
  */
 HWTEST_F(SurfaceControlTest, SurfaceControl_SetZOrder_SurfaceNodeNull_044, TestSize.Level1)
 {
-    sptr<SurfaceControl> sc = new SurfaceControl(nullptr, nullptr, false, 0);
+    sptr<SurfaceControl> sc = new SurfaceControl(nullptr, nullptr, false, 0, false);
     sc->SetZOrder(5);
     EXPECT_EQ(sc->zOrder_, -1);
 }
@@ -802,7 +822,8 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetZOrder_ParentExists_045, TestSize
         parentSurfaceNode->AddChild(childSurfaceNode, -1);
 
         std::shared_ptr<OHOS::Rosen::RSNode> parentNode = parentSurfaceNode;
-        sptr<SurfaceControl> sc = new SurfaceControl(std::move(childSurfaceNode), std::move(parentNode), true, 0);
+        sptr<SurfaceControl> sc = new SurfaceControl(
+            std::move(childSurfaceNode), std::move(parentNode), true, 0, false);
 
         EXPECT_NE(sc->surfaceNode_->GetParent(), nullptr);
         sc->SetZOrder(5);
@@ -824,7 +845,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetZOrder_ParentNull_046, TestSize.L
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
 
     if (surfaceNode) {
-        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
 
         EXPECT_EQ(sc->surfaceNode_->GetParent(), nullptr);
         sc->SetZOrder(5);
@@ -840,8 +861,8 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetZOrder_ParentNull_046, TestSize.L
  */
 HWTEST_F(SurfaceControlTest, SurfaceControl_SetBounds_SurfaceNodeNull_047, TestSize.Level1)
 {
-    sptr<SurfaceControl> sc = new SurfaceControl(nullptr, nullptr, false, 0);
-    sc->SetBounds(0.0f, 0.0f, 100.0f, 100.0f);
+    sptr<SurfaceControl> sc = new SurfaceControl(nullptr, nullptr, false, 0, false);
+    sc->SetBounds(0.0f, 0.0f, 100.0f, 100.0f, false);
 }
 
 /**
@@ -857,12 +878,12 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetBounds_NameNotDelegateContainer_0
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
 
     if (surfaceNode) {
-        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
 
         sc->surfaceNode_->SetBounds(10.0f, 20.0f, 50.0f, 60.0f);
         auto boundsBefore = sc->surfaceNode_->GetStagingProperties().GetBounds();
 
-        sc->SetBounds(0.0f, 0.0f, 100.0f, 100.0f);
+        sc->SetBounds(0.0f, 0.0f, 100.0f, 100.0f, false);
 
         auto boundsAfter = sc->surfaceNode_->GetStagingProperties().GetBounds();
         EXPECT_FLOAT_EQ(boundsAfter[0], boundsBefore[0]);
@@ -885,12 +906,12 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetBounds_DelegateContainerInvalidBo
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
 
     if (surfaceNode) {
-        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
 
         sc->surfaceNode_->SetBounds(10.0f, 20.0f, 50.0f, 60.0f);
         auto boundsBefore = sc->surfaceNode_->GetStagingProperties().GetBounds();
 
-        sc->SetBounds(0.0f, 0.0f, 0.0f, 100.0f);
+        sc->SetBounds(0.0f, 0.0f, 0.0f, 100.0f, false);
 
         auto boundsAfter = sc->surfaceNode_->GetStagingProperties().GetBounds();
         EXPECT_FLOAT_EQ(boundsAfter[2], boundsBefore[2]);
@@ -912,12 +933,12 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetBounds_DelegateContainerInvalidH_
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
  
     if (surfaceNode) {
-        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
  
         sc->surfaceNode_->SetBounds(10.0f, 20.0f, 50.0f, 60.0f);
         auto boundsBefore = sc->surfaceNode_->GetStagingProperties().GetBounds();
  
-        sc->SetBounds(0.0f, 0.0f, 100.0f, 0.0f);
+        sc->SetBounds(0.0f, 0.0f, 100.0f, 0.0f, false);
  
         auto boundsAfter = sc->surfaceNode_->GetStagingProperties().GetBounds();
         EXPECT_FLOAT_EQ(boundsAfter[2], boundsBefore[2]);
@@ -938,9 +959,9 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetBounds_DelegateContainerValidBoun
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
 
     if (surfaceNode) {
-        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
 
-        sc->SetBounds(0.0f, 0.0f, 100.0f, 200.0f);
+        sc->SetBounds(0.0f, 0.0f, 100.0f, 200.0f, false);
 
         auto bounds = sc->surfaceNode_->GetStagingProperties().GetBounds();
         EXPECT_FLOAT_EQ(bounds[0], 0.0f);
@@ -956,7 +977,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetBounds_DelegateContainerValidBoun
  */
 HWTEST_F(SurfaceControlTest, SurfaceControl_SetBufferAlpha_SurfaceNodeNull_051, TestSize.Level1)
 {
-    sptr<SurfaceControl> sc = new SurfaceControl(nullptr, nullptr, false, 0);
+    sptr<SurfaceControl> sc = new SurfaceControl(nullptr, nullptr, false, 0, false);
     sc->SetBufferAlpha(0.5f);
 }
 
@@ -973,7 +994,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetBufferAlpha_NegativeAlpha_052, Te
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
 
     if (surfaceNode) {
-        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
 
         sc->surfaceNode_->SetAlpha(1.0f);
         float alphaBefore = sc->surfaceNode_->GetStagingProperties().GetAlpha();
@@ -999,7 +1020,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetBufferAlpha_ValidAlpha_053, TestS
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
 
     if (surfaceNode) {
-        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+        sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
 
         sc->SetBufferAlpha(0.5f);
 
@@ -1023,10 +1044,10 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_RegisterNode_AlreadyInMap_054, TestS
     auto surfaceNodeCopy = surfaceNode;
 
     if (surfaceNode) {
-        sptr<SurfaceControl> sc1 = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+        sptr<SurfaceControl> sc1 = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
         EXPECT_NE(sc1, nullptr);
 
-        sptr<SurfaceControl> sc2 = new SurfaceControl(std::move(surfaceNodeCopy), nullptr, false, 0);
+        sptr<SurfaceControl> sc2 = new SurfaceControl(std::move(surfaceNodeCopy), nullptr, false, 0, false);
         EXPECT_NE(sc2, nullptr);
 
         EXPECT_EQ(sc1->surfaceNode_.get(), sc2->surfaceNode_.get());
@@ -1041,7 +1062,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_RegisterNode_AlreadyInMap_054, TestS
  */
 HWTEST_F(SurfaceControlTest, SurfaceControl_UnRegisterNode_NullNodePtr_055, TestSize.Level1)
 {
-    sptr<SurfaceControl> sc = new SurfaceControl(nullptr, nullptr, false, 0);
+    sptr<SurfaceControl> sc = new SurfaceControl(nullptr, nullptr, false, 0, false);
     EXPECT_NE(sc, nullptr);
     sc = nullptr;
 }
@@ -1060,8 +1081,8 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_UnRegisterNode_NotInMap_056, TestSiz
     auto surfaceNodeCopy = surfaceNode;
 
     if (surfaceNode) {
-        sptr<SurfaceControl> sc1 = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
-        sptr<SurfaceControl> sc2 = new SurfaceControl(std::move(surfaceNodeCopy), nullptr, false, 0);
+        sptr<SurfaceControl> sc1 = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
+        sptr<SurfaceControl> sc2 = new SurfaceControl(std::move(surfaceNodeCopy), nullptr, false, 0, false);
 
         sc1 = nullptr;
         sc2 = nullptr;
@@ -1069,100 +1090,95 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_UnRegisterNode_NotInMap_056, TestSiz
 }
 
 /**
- * @tc.name: SurfaceControl_CreateFromWindow_NodeIdPartialParse_057.
- * @tc.desc: Test CreateFromWindow when delegate_node_id is partially parsable
- *           (e.g. "123abc"), covering parseUint64 failure where from_chars
- *           succeeds but doesn't consume the entire string (ptr != end).
+ * @tc.name: SurfaceControl_CreateFromWindow_TransactionParsesNodeId_057.
+ * @tc.desc: Test that the rosenWebId of a SurfaceTransaction created from a window
+ *           with a partially parsable delegate_node_id (e.g. "123abc") stays 0
+ *           (parse failure), and CreateContainerSurfaceControl then fails because
+ *           the rosenWebId is invalid.
  * @tc.type: FUNC
  * @tc.require: issue#5183
  */
-HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_NodeIdPartialParse_057, TestSize.Level1)
+HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_TransactionParsesNodeId_057, TestSize.Level1)
 {
     if (mockWindow_ && producerSurface_) {
+        sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+        producerSurface_->SetUserData("delegate_connect_to_render",
+            std::to_string(reinterpret_cast<uint64_t>(mockRemote.GetRefPtr())));
         producerSurface_->SetUserData("delegate_node_id", "123abc");
-        producerSurface_->SetUserData("delegate_connect_to_render", "");
-        auto result = SurfaceControl::CreateFromWindow(mockWindow_, "test_window", nullptr, false);
+
+        auto txn = SurfaceControlUtils::Transaction::CreateSurfaceTransaction(
+            reinterpret_cast<OHNativeWindow*>(mockWindow_));
+        ASSERT_NE(txn, nullptr);
+        auto* txnImpl = reinterpret_cast<SurfaceTransaction*>(txn);
+        EXPECT_EQ(txnImpl->GetRosenWebId(), 0u);
+
+        auto result = SurfaceControlUtils::CreateContainerSurfaceControl(txn, "test_window", false);
         EXPECT_EQ(result, nullptr);
+        SurfaceControlUtils::Transaction::Delete(txn);
+
+        producerSurface_->SetUserData("delegate_node_id", "");
+        SurfaceControl::SetConnectToRenderObject(nullptr);
     }
 }
- 
+
 /**
- * @tc.name: SurfaceControl_CreateFromWindow_WithConnectToRender_058.
- * @tc.desc: Test CreateFromWindow with RSUIContext set via RSUIDirector,
- *           attempting to cover the MakeSptr success path.
- *           Creates RSUIContext directly and passes to RSUIDirector::Create,
- *           then assigns director to SurfaceControl::rsUIDirector_.
+ * @tc.name: SurfaceControl_CreateFromWindow_WithUiContext_058.
+ * @tc.desc: Test CreateFromWindow with an explicit RSUIContext, covering the
+ *           MakeSptr success path on the gpu process branch.
  * @tc.type: FUNC
  * @tc.require: issue#5183
  */
-HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_WithConnectToRender_058, TestSize.Level1)
+HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_WithUiContext_058, TestSize.Level1)
 {
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
- 
-    if (mockWindow_ && mockWindow_->surface) {
-        mockWindow_->surface->SetUserData("delegate_node_id", "123456");
-        mockWindow_->surface->SetUserData("delegate_connect_to_render", "");
- 
-        // Create RSUIContext directly (constructor is private, use RSUIContextManager
-        // or create via RSUIDirector::Create with explicit context).
-        // RSUIContext(token, remote) is private, so we use RSUIContextManager instead.
-        sptr<IRemoteObject> mockRemote = nullptr;
-        auto uiContext = OHOS::Rosen::RSUIContextManager::MutableInstance().CreateRSUIContext(mockRemote);
- 
-        if (uiContext) {
-            // Create RSUIDirector with the context
-            auto director = OHOS::Rosen::RSUIDirector::Create(nullptr, uiContext);
-            SurfaceControl::rsUIDirector_ = director;
- 
-            auto result = SurfaceControl::CreateFromWindow(mockWindow_, "test_window", nullptr, false);
-            if (result) {
-                EXPECT_NE(result, nullptr);
-            }
+
+    auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
+    manager.isMultiInstanceOpen_ = true;
+    sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+    auto uiContext = manager.CreateRSUIContext(mockRemote);
+
+    if (uiContext) {
+        auto result = SurfaceControl::CreateFromWindow(123456, "test_window", uiContext, false);
+        if (result) {
+            EXPECT_NE(result, nullptr);
         }
- 
-        // Clean up
-        SurfaceControl::connectToRender_ = nullptr;
-        SurfaceControl::rsUIDirector_ = nullptr;
     }
+
+    // Clean up
+    manager.isMultiInstanceOpen_ = false;
+    SurfaceControl::connectToRender_ = nullptr;
 }
- 
+
 /**
  * @tc.name: SurfaceControl_Create_MakeSptr_059.
- * @tc.desc: Test SurfaceControl::Create when RSUIContext is non-null,
- *           covering the MakeSptr return line:
- *           return sptr<SurfaceControl>::MakeSptr(
- *               std::move(surfaceNode), std::shared_ptr<OHOS::Rosen::RSNode>(), false);
+ * @tc.desc: Test SurfaceControl::Create with a non-null RSUIContext,
+ *           covering the MakeSptr return line.
  * @tc.type: FUNC
  * @tc.require: issue#5183
  */
 HWTEST_F(SurfaceControlTest, SurfaceControl_Create_MakeSptr_059, TestSize.Level1)
 {
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
- 
+
     // Create RSUIContext via RSUIContextManager (needs isMultiInstanceOpen_)
     auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
     manager.isMultiInstanceOpen_ = true;
     sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
     auto uiContext = manager.CreateRSUIContext(mockRemote);
- 
+
     if (uiContext) {
-        auto director = OHOS::Rosen::RSUIDirector::Create(nullptr, uiContext);
-        SurfaceControl::rsUIDirector_ = director;
- 
         // SurfaceControl::Create will reach the MakeSptr line since uiContext is non-null
-        auto result = SurfaceControl::Create("test_create_makesptr", nullptr, false);
+        auto result = SurfaceControl::Create("test_create_makesptr", uiContext, false);
         if (result) {
             EXPECT_NE(result, nullptr);
             EXPECT_FALSE(result->IsRootSurface());
+            EXPECT_FALSE(result->IsInProcess());
         }
     }
- 
+
     // Clean up
     manager.isMultiInstanceOpen_ = false;
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
 }
 
 /**
@@ -1177,7 +1193,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_GetRosenWebNodeId_DefaultZero_060, T
     config.SurfaceNodeName = "test_node_id_zero";
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
     ASSERT_NE(surfaceNode, nullptr);
-    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
     ASSERT_NE(sc, nullptr);
     EXPECT_EQ(sc->GetRosenWebNodeId(), 0u);
 }
@@ -1195,7 +1211,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_GetRosenWebNodeId_NonZero_061, TestS
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
     ASSERT_NE(surfaceNode, nullptr);
     uint64_t testNodeId = 123456789;
-    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, testNodeId);
+    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, testNodeId, false);
     ASSERT_NE(sc, nullptr);
     EXPECT_EQ(sc->GetRosenWebNodeId(), testNodeId);
 }
@@ -1405,16 +1421,15 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_RemoveDelegateContainerNodeOnClient_
 
 /**
  * @tc.name: SurfaceControl_CreateFromWindow_ExplicitUiContext_072.
- * @tc.desc: Test CreateFromWindow with an explicit non-null uiContext parameter.
- *           The static fallback (SurfaceControl::GetRSUIContext) is null, so reaching
- *           the surface node creation path proves the passed-in uiContext is used.
+ * @tc.desc: Test CreateFromWindow with an explicit non-null uiContext parameter:
+ *           the gpu path (inProcess=false) creates a root surface control bound
+ *           to the rosenWebId.
  * @tc.type: FUNC
  * @tc.require: issue#I16d68
  */
 HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_ExplicitUiContext_072, TestSize.Level1)
 {
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
 
     auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
     manager.isMultiInstanceOpen_ = true;
@@ -1422,20 +1437,15 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_ExplicitUiContext_0
     auto uiContext = manager.CreateRSUIContext(mockRemote);
     ASSERT_NE(uiContext, nullptr);
 
-    if (mockWindow_ && mockWindow_->surface) {
-        mockWindow_->surface->SetUserData("delegate_node_id", "123456");
-        mockWindow_->surface->SetUserData("delegate_connect_to_render", "");
-        auto result = SurfaceControl::CreateFromWindow(mockWindow_, "test_window", uiContext, false);
-        if (result) {
-            EXPECT_NE(result, nullptr);
-            EXPECT_TRUE(result->IsRootSurface());
-            EXPECT_EQ(result->GetRosenWebNodeId(), 123456u);
-        }
+    auto result = SurfaceControl::CreateFromWindow(123456, "test_window", uiContext, false);
+    if (result) {
+        EXPECT_NE(result, nullptr);
+        EXPECT_TRUE(result->IsRootSurface());
+        EXPECT_EQ(result->GetRosenWebNodeId(), 123456u);
     }
 
     manager.isMultiInstanceOpen_ = false;
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
 }
 
 /**
@@ -1449,7 +1459,6 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_ExplicitUiContext_0
 HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_ExplicitUiContext_InProcess_073, TestSize.Level1)
 {
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
 
     auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
     manager.isMultiInstanceOpen_ = true;
@@ -1457,30 +1466,24 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_ExplicitUiContext_I
     auto uiContext = manager.CreateRSUIContext(mockRemote);
     ASSERT_NE(uiContext, nullptr);
 
-    if (mockWindow_ && mockWindow_->surface) {
-        mockWindow_->surface->SetUserData("delegate_node_id", "123456");
-        mockWindow_->surface->SetUserData("delegate_connect_to_render", "");
-        // inProcess=true: parentNode not found in WebDelegateSurfaceRegistry
-        auto result = SurfaceControl::CreateFromWindow(mockWindow_, "test_window", uiContext, true);
-        EXPECT_EQ(result, nullptr);
-    }
+    // inProcess=true: parentNode not found in WebDelegateSurfaceRegistry
+    auto result = SurfaceControl::CreateFromWindow(123456, "test_window", uiContext, true);
+    EXPECT_EQ(result, nullptr);
 
     manager.isMultiInstanceOpen_ = false;
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
 }
 
 /**
  * @tc.name: SurfaceControl_Create_ExplicitUiContext_074.
- * @tc.desc: Test Create with an explicit non-null uiContext parameter and inProcess=false.
- *           The static fallback is null, so the explicit uiContext drives surface creation.
+ * @tc.desc: Test Create with an explicit non-null uiContext parameter and inProcess=false:
+ *           the explicit uiContext drives surface creation.
  * @tc.type: FUNC
  * @tc.require: issue#I16d68
  */
 HWTEST_F(SurfaceControlTest, SurfaceControl_Create_ExplicitUiContext_074, TestSize.Level1)
 {
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
 
     auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
     manager.isMultiInstanceOpen_ = true;
@@ -1492,11 +1495,11 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_Create_ExplicitUiContext_074, TestSi
     if (result) {
         EXPECT_NE(result, nullptr);
         EXPECT_FALSE(result->IsRootSurface());
+        EXPECT_FALSE(result->IsInProcess());
     }
 
     manager.isMultiInstanceOpen_ = false;
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
 }
 
 /**
@@ -1510,7 +1513,6 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_Create_ExplicitUiContext_074, TestSi
 HWTEST_F(SurfaceControlTest, SurfaceControl_Create_ExplicitUiContext_InProcess_075, TestSize.Level1)
 {
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
 
     auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
     manager.isMultiInstanceOpen_ = true;
@@ -1522,30 +1524,11 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_Create_ExplicitUiContext_InProcess_0
     if (result) {
         EXPECT_NE(result, nullptr);
         EXPECT_FALSE(result->IsRootSurface());
+        EXPECT_TRUE(result->IsInProcess());
     }
 
     manager.isMultiInstanceOpen_ = false;
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
-}
-
-/**
- * @tc.name: SurfaceControl_CreateFromWindow_UiContextFallbackNull_076.
- * @tc.desc: Test CreateFromWindow with a null uiContext parameter while the static
- *           fallback (connectToRender_/rsUIDirector_) is also null: returns nullptr.
- * @tc.type: FUNC
- * @tc.require: issue#I16d68
- */
-HWTEST_F(SurfaceControlTest, SurfaceControl_CreateFromWindow_UiContextFallbackNull_076, TestSize.Level1)
-{
-    SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
-
-    if (mockWindow_ && mockWindow_->surface) {
-        mockWindow_->surface->SetUserData("delegate_node_id", "123456");
-        auto result = SurfaceControl::CreateFromWindow(mockWindow_, "test_window", nullptr, true);
-        EXPECT_EQ(result, nullptr);
-    }
 }
 
 /**
@@ -1569,7 +1552,8 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetZOrder_SameZOrderSkipped_077, Tes
         parentSurfaceNode->AddChild(childSurfaceNode, -1);
 
         std::shared_ptr<OHOS::Rosen::RSNode> parentNode = parentSurfaceNode;
-        sptr<SurfaceControl> sc = new SurfaceControl(std::move(childSurfaceNode), std::move(parentNode), true, 0);
+        sptr<SurfaceControl> sc = new SurfaceControl(
+            std::move(childSurfaceNode), std::move(parentNode), true, 0, false);
 
         EXPECT_NE(sc->surfaceNode_->GetParent(), nullptr);
         sc->SetZOrder(5);
@@ -1601,7 +1585,8 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetZOrder_DifferentZOrderUpdatesCach
         parentSurfaceNode->AddChild(childSurfaceNode, -1);
 
         std::shared_ptr<OHOS::Rosen::RSNode> parentNode = parentSurfaceNode;
-        sptr<SurfaceControl> sc = new SurfaceControl(std::move(childSurfaceNode), std::move(parentNode), true, 0);
+        sptr<SurfaceControl> sc = new SurfaceControl(
+            std::move(childSurfaceNode), std::move(parentNode), true, 0, false);
 
         EXPECT_NE(sc->surfaceNode_->GetParent(), nullptr);
         EXPECT_EQ(sc->zOrder_, -1);
@@ -1633,7 +1618,8 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetZOrder_InitialValueDedup_079, Tes
         parentSurfaceNode->AddChild(childSurfaceNode, -1);
 
         std::shared_ptr<OHOS::Rosen::RSNode> parentNode = parentSurfaceNode;
-        sptr<SurfaceControl> sc = new SurfaceControl(std::move(childSurfaceNode), std::move(parentNode), true, 0);
+        sptr<SurfaceControl> sc = new SurfaceControl(
+            std::move(childSurfaceNode), std::move(parentNode), true, 0, false);
 
         EXPECT_EQ(sc->zOrder_, -1);
         EXPECT_NE(sc->surfaceNode_->GetParent(), nullptr);
@@ -1660,8 +1646,8 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetZOrder_AfterParentSet_080, TestSi
     auto parentSurfaceNode = OHOS::Rosen::RSSurfaceNode::Create(parentConfig, false);
 
     if (childSurfaceNode && parentSurfaceNode) {
-        sptr<SurfaceControl> childSc = new SurfaceControl(std::move(childSurfaceNode), nullptr, false, 0);
-        sptr<SurfaceControl> parentSc = new SurfaceControl(std::move(parentSurfaceNode), nullptr, false, 0);
+        sptr<SurfaceControl> childSc = new SurfaceControl(std::move(childSurfaceNode), nullptr, false, 0, false);
+        sptr<SurfaceControl> parentSc = new SurfaceControl(std::move(parentSurfaceNode), nullptr, false, 0, false);
 
         // No parent yet: SetZOrder fails and zOrder_ must not be cached.
         EXPECT_EQ(childSc->surfaceNode_->GetParent(), nullptr);
@@ -1685,12 +1671,12 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetZOrder_AfterParentSet_080, TestSi
  */
 HWTEST_F(SurfaceControlTest, SurfaceControl_Setters_SurfaceNodeNull_ModifiersUntouched_081, TestSize.Level1)
 {
-    sptr<SurfaceControl> sc = new SurfaceControl(nullptr, nullptr, false, 0);
+    sptr<SurfaceControl> sc = new SurfaceControl(nullptr, nullptr, false, 0, false);
     sc->SetVisibility(true);
     sc->SetPivot(1.0f, 1.0f);
     sc->SetBufferAlpha(0.5f);
-    sc->SetBounds(0.0f, 0.0f, 100.0f, 200.0f);
-    sc->SetDisplayRect(0.0f, 0.0f, 100.0f, 200.0f);
+    sc->SetBounds(0.0f, 0.0f, 100.0f, 200.0f, false);
+    sc->SetDisplayRect(0.0f, 0.0f, 100.0f, 200.0f, false);
     EXPECT_EQ(sc->visibilityModifier_.get(), nullptr);
     EXPECT_EQ(sc->pivotModifier_.get(), nullptr);
     EXPECT_EQ(sc->bufferAlphaModifier_.get(), nullptr);
@@ -1711,7 +1697,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetVisibility_AddsAndReplacesVisibil
     config.SurfaceNodeName = "visibility_modifier_node";
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
     ASSERT_NE(surfaceNode, nullptr);
-    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
 
     EXPECT_EQ(sc->visibilityModifier_.get(), nullptr);
     sc->SetVisibility(true);
@@ -1737,7 +1723,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetPivot_AddsAndReplacesPivotModifie
     config.SurfaceNodeName = "pivot_modifier_node";
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
     ASSERT_NE(surfaceNode, nullptr);
-    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
 
     // Constructor-created pivot modifier is asserted in
     // SurfaceControl_Constructor_InitializesPivotModifierOnly_090; capture it for replacement.
@@ -1763,7 +1749,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetBufferAlpha_AddsAndReplacesAlphaM
     config.SurfaceNodeName = "alpha_modifier_node";
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
     ASSERT_NE(surfaceNode, nullptr);
-    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
 
     EXPECT_EQ(sc->bufferAlphaModifier_.get(), nullptr);
     // Staging alpha composes the node alpha with the NG modifier alpha (base * modifier).
@@ -1790,10 +1776,10 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetDisplayRect_AddsAndReplacesBounds
     config.SurfaceNodeName = "displayrect_modifier_node";
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
     ASSERT_NE(surfaceNode, nullptr);
-    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
 
     EXPECT_EQ(sc->boundsModifier_.get(), nullptr);
-    sc->SetDisplayRect(1.0f, 2.0f, 100.0f, 200.0f);
+    sc->SetDisplayRect(1.0f, 2.0f, 100.0f, 200.0f, false);
     EXPECT_NE(sc->boundsModifier_.get(), nullptr);
     auto bounds = sc->surfaceNode_->GetStagingProperties().GetBounds();
     EXPECT_FLOAT_EQ(bounds[0], 1.0f);
@@ -1802,7 +1788,7 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetDisplayRect_AddsAndReplacesBounds
     EXPECT_FLOAT_EQ(bounds[3], 200.0f);
     auto* firstModifier = sc->boundsModifier_.get();
 
-    sc->SetDisplayRect(5.0f, 6.0f, 300.0f, 400.0f);
+    sc->SetDisplayRect(5.0f, 6.0f, 300.0f, 400.0f, false);
     EXPECT_NE(sc->boundsModifier_.get(), firstModifier);
     bounds = sc->surfaceNode_->GetStagingProperties().GetBounds();
     EXPECT_FLOAT_EQ(bounds[2], 300.0f);
@@ -1823,17 +1809,17 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_SetBounds_AddsAndReplacesBoundsModif
     config.SurfaceNodeName = "delegate_container";
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
     ASSERT_NE(surfaceNode, nullptr);
-    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
 
     EXPECT_EQ(sc->boundsModifier_.get(), nullptr);
-    sc->SetBounds(0.0f, 0.0f, 100.0f, 200.0f);
+    sc->SetBounds(0.0f, 0.0f, 100.0f, 200.0f, false);
     EXPECT_NE(sc->boundsModifier_.get(), nullptr);
     auto bounds = sc->surfaceNode_->GetStagingProperties().GetBounds();
     EXPECT_FLOAT_EQ(bounds[2], 100.0f);
     EXPECT_FLOAT_EQ(bounds[3], 200.0f);
     auto* firstModifier = sc->boundsModifier_.get();
 
-    sc->SetBounds(0.0f, 0.0f, 300.0f, 400.0f);
+    sc->SetBounds(0.0f, 0.0f, 300.0f, 400.0f, false);
     EXPECT_NE(sc->boundsModifier_.get(), firstModifier);
     bounds = sc->surfaceNode_->GetStagingProperties().GetBounds();
     EXPECT_FLOAT_EQ(bounds[2], 300.0f);
@@ -1853,13 +1839,273 @@ HWTEST_F(SurfaceControlTest, SurfaceControl_Constructor_InitializesPivotModifier
     config.SurfaceNodeName = "ctor_modifier_node";
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
     ASSERT_NE(surfaceNode, nullptr);
-    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
     ASSERT_NE(sc, nullptr);
 
     EXPECT_NE(sc->pivotModifier_.get(), nullptr);
     EXPECT_EQ(sc->visibilityModifier_.get(), nullptr);
     EXPECT_EQ(sc->boundsModifier_.get(), nullptr);
     EXPECT_EQ(sc->bufferAlphaModifier_.get(), nullptr);
+}
+
+/**
+ * @tc.name: SurfaceControl_GetStagedBounds_091.
+ * @tc.desc: Test GetStagedBounds: fails with a null surfaceNode or non-positive
+ *           staged size, succeeds and reports the staged rect otherwise.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceControlTest, SurfaceControl_GetStagedBounds_091, TestSize.Level1)
+{
+    // Null surfaceNode → false
+    sptr<SurfaceControl> nullCtrl = new SurfaceControl(nullptr, nullptr, false, 0, false);
+    SurfaceRect rect;
+    EXPECT_FALSE(nullCtrl->GetStagedBounds(rect));
+
+    OHOS::Rosen::RSSurfaceNodeConfig config;
+    config.SurfaceNodeName = "staged_bounds_node";
+    auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
+    ASSERT_NE(surfaceNode, nullptr);
+    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
+    ASSERT_NE(sc, nullptr);
+
+    // Default staged size is 0 → false
+    EXPECT_FALSE(sc->GetStagedBounds(rect));
+
+    sc->surfaceNode_->SetBounds(10.0f, 20.0f, 100.0f, 200.0f);
+    EXPECT_TRUE(sc->GetStagedBounds(rect));
+    EXPECT_FLOAT_EQ(rect.x, 10.0f);
+    EXPECT_FLOAT_EQ(rect.y, 20.0f);
+    EXPECT_FLOAT_EQ(rect.w, 100.0f);
+    EXPECT_FLOAT_EQ(rect.h, 200.0f);
+}
+
+/**
+ * @tc.name: SurfaceControl_GetName_092.
+ * @tc.desc: Test GetName: empty string for a null surfaceNode, otherwise the node name.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceControlTest, SurfaceControl_GetName_092, TestSize.Level1)
+{
+    sptr<SurfaceControl> nullCtrl = new SurfaceControl(nullptr, nullptr, false, 0, false);
+    EXPECT_EQ(nullCtrl->GetName(), "");
+
+    OHOS::Rosen::RSSurfaceNodeConfig config;
+    config.SurfaceNodeName = "get_name_node";
+    auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
+    ASSERT_NE(surfaceNode, nullptr);
+    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
+    ASSERT_NE(sc, nullptr);
+    EXPECT_EQ(sc->GetName(), "get_name_node");
+}
+
+/**
+ * @tc.name: SurfaceControl_IsInProcess_093.
+ * @tc.desc: Test IsInProcess reflects the value passed to the constructor.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceControlTest, SurfaceControl_IsInProcess_093, TestSize.Level1)
+{
+    OHOS::Rosen::RSSurfaceNodeConfig inProcessConfig;
+    inProcessConfig.SurfaceNodeName = "in_process_node";
+    auto inProcessNode = OHOS::Rosen::RSSurfaceNode::Create(inProcessConfig, false);
+    ASSERT_NE(inProcessNode, nullptr);
+    sptr<SurfaceControl> inProcessSc =
+        new SurfaceControl(std::move(inProcessNode), nullptr, false, 0, true);
+    EXPECT_TRUE(inProcessSc->IsInProcess());
+
+    OHOS::Rosen::RSSurfaceNodeConfig gpuConfig;
+    gpuConfig.SurfaceNodeName = "gpu_process_node";
+    auto gpuNode = OHOS::Rosen::RSSurfaceNode::Create(gpuConfig, false);
+    ASSERT_NE(gpuNode, nullptr);
+    sptr<SurfaceControl> gpuSc = new SurfaceControl(std::move(gpuNode), nullptr, false, 0, false);
+    EXPECT_FALSE(gpuSc->IsInProcess());
+}
+
+/**
+ * @tc.name: SurfaceControl_SetBounds_RotationAware_094.
+ * @tc.desc: Test the rotation-aware SetBounds behavior: the first SetBounds (or any
+ *           non-rotation SetBounds) replaces the bounds modifier and applies the
+ *           staged bounds, while a rotation SetBounds only removes the old modifier
+ *           from the node (boundsModifier_ is not replaced) and sets the node bounds
+ *           to the animation target.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceControlTest, SurfaceControl_SetBounds_RotationAware_094, TestSize.Level1)
+{
+    OHOS::Rosen::RSSurfaceNodeConfig config;
+    config.SurfaceNodeName = "delegate_container";
+    auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
+    ASSERT_NE(surfaceNode, nullptr);
+    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
+    ASSERT_NE(sc, nullptr);
+
+    // First call (isRotate=true): isFirstSetBounds_ is true → modifier added and bounds applied
+    sc->SetBounds(0.0f, 0.0f, 100.0f, 200.0f, true);
+    EXPECT_NE(sc->boundsModifier_.get(), nullptr);
+    EXPECT_FALSE(sc->isFirstSetBounds_);
+    auto bounds = sc->surfaceNode_->GetStagingProperties().GetBounds();
+    EXPECT_FLOAT_EQ(bounds[2], 100.0f);
+    EXPECT_FLOAT_EQ(bounds[3], 200.0f);
+    auto* firstModifier = sc->boundsModifier_.get();
+
+    // Rotation call: the old modifier is only removed from the node and NOT replaced,
+    // while the node bounds are set to the target driven by the animation
+    sc->SetBounds(0.0f, 0.0f, 300.0f, 400.0f, true);
+    EXPECT_EQ(sc->boundsModifier_.get(), firstModifier);
+    bounds = sc->surfaceNode_->GetStagingProperties().GetBounds();
+    EXPECT_FLOAT_EQ(bounds[2], 300.0f);
+    EXPECT_FLOAT_EQ(bounds[3], 400.0f);
+
+    // Non-rotation call: a fresh modifier replaces the stale one
+    sc->SetBounds(0.0f, 0.0f, 300.0f, 400.0f, false);
+    EXPECT_NE(sc->boundsModifier_.get(), firstModifier);
+    bounds = sc->surfaceNode_->GetStagingProperties().GetBounds();
+    EXPECT_FLOAT_EQ(bounds[2], 300.0f);
+    EXPECT_FLOAT_EQ(bounds[3], 400.0f);
+}
+
+/**
+ * @tc.name: SurfaceControl_SetDisplayRect_RotationAware_095.
+ * @tc.desc: Test the rotation-aware SetDisplayRect behavior: a rotation call after the
+ *           first one removes the old bounds modifier (it is not replaced) and sets the
+ *           node bounds to the animation target, a non-rotation call replaces the
+ *           modifier and applies the bounds immediately.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceControlTest, SurfaceControl_SetDisplayRect_RotationAware_095, TestSize.Level1)
+{
+    OHOS::Rosen::RSSurfaceNodeConfig config;
+    config.SurfaceNodeName = "displayrect_rotation_node";
+    auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
+    ASSERT_NE(surfaceNode, nullptr);
+    sptr<SurfaceControl> sc = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
+    ASSERT_NE(sc, nullptr);
+
+    // First call (isRotate=true): modifier added and bounds applied
+    sc->SetDisplayRect(1.0f, 2.0f, 100.0f, 200.0f, true);
+    EXPECT_NE(sc->boundsModifier_.get(), nullptr);
+    auto bounds = sc->surfaceNode_->GetStagingProperties().GetBounds();
+    EXPECT_FLOAT_EQ(bounds[2], 100.0f);
+    EXPECT_FLOAT_EQ(bounds[3], 200.0f);
+    auto* firstModifier = sc->boundsModifier_.get();
+
+    // Rotation call: modifier not replaced, bounds set to the animation target
+    sc->SetDisplayRect(5.0f, 6.0f, 300.0f, 400.0f, true);
+    EXPECT_EQ(sc->boundsModifier_.get(), firstModifier);
+    bounds = sc->surfaceNode_->GetStagingProperties().GetBounds();
+    EXPECT_FLOAT_EQ(bounds[2], 300.0f);
+    EXPECT_FLOAT_EQ(bounds[3], 400.0f);
+
+    // Non-rotation call: modifier replaced, bounds applied
+    sc->SetDisplayRect(5.0f, 6.0f, 300.0f, 400.0f, false);
+    EXPECT_NE(sc->boundsModifier_.get(), firstModifier);
+    bounds = sc->surfaceNode_->GetStagingProperties().GetBounds();
+    EXPECT_FLOAT_EQ(bounds[2], 300.0f);
+    EXPECT_FLOAT_EQ(bounds[3], 400.0f);
+}
+
+/**
+ * @tc.name: SurfaceControl_Destructor_InProcess_RemovesChildFromParent_096.
+ * @tc.desc: Test destroying a root SurfaceControl created for the main process
+ *           (inProcess=true): the destructor removes the surface node from the
+ *           parent registered in WebDelegateSurfaceRegistry.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceControlTest, SurfaceControl_Destructor_InProcess_RemovesChildFromParent_096, TestSize.Level1)
+{
+    auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
+    manager.isMultiInstanceOpen_ = true;
+    sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+    auto uiContext = manager.CreateRSUIContext(mockRemote);
+    ASSERT_NE(uiContext, nullptr);
+
+    OHOS::Rosen::RSSurfaceNodeConfig parentConfig;
+    parentConfig.SurfaceNodeName = "destructor_registry_parent_node";
+    auto parentNode = OHOS::Rosen::RSSurfaceNode::Create(parentConfig, false, uiContext);
+    ASSERT_NE(parentNode, nullptr);
+    uint64_t rosenWebId = parentNode->GetId();
+    WebDelegateSurfaceRegistry::Instance().SetSurfaceRsNode(rosenWebId, parentNode);
+
+    {
+        auto result = SurfaceControl::CreateFromWindow(rosenWebId, "test_window", uiContext, true);
+        ASSERT_NE(result, nullptr);
+        EXPECT_TRUE(result->IsRootSurface());
+        EXPECT_TRUE(result->IsInProcess());
+        EXPECT_EQ(parentNode->GetChildren().size(), 1u);
+    }
+    // The destructor removed the surface node from the registry parent
+    EXPECT_EQ(parentNode->GetChildren().size(), 0u);
+
+    WebDelegateSurfaceRegistry::Instance().RemoveSurfaceRsNode(rosenWebId);
+    manager.isMultiInstanceOpen_ = false;
+}
+
+/**
+ * @tc.name: SurfaceControl_Destructor_InProcess_ParentNotFound_097.
+ * @tc.desc: Test destroying a root in-process SurfaceControl whose rosenWebId is no
+ *           longer present in WebDelegateSurfaceRegistry: the destructor logs and
+ *           returns early without removing the child and without crashing.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceControlTest, SurfaceControl_Destructor_InProcess_ParentNotFound_097, TestSize.Level1)
+{
+    auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
+    manager.isMultiInstanceOpen_ = true;
+    sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+    auto uiContext = manager.CreateRSUIContext(mockRemote);
+    ASSERT_NE(uiContext, nullptr);
+
+    OHOS::Rosen::RSSurfaceNodeConfig parentConfig;
+    parentConfig.SurfaceNodeName = "destructor_registry_miss_parent";
+    auto parentNode = OHOS::Rosen::RSSurfaceNode::Create(parentConfig, false, uiContext);
+    ASSERT_NE(parentNode, nullptr);
+    uint64_t rosenWebId = parentNode->GetId();
+    WebDelegateSurfaceRegistry::Instance().SetSurfaceRsNode(rosenWebId, parentNode);
+
+    std::shared_ptr<OHOS::Rosen::RSSurfaceNode> keepAlive;
+    {
+        auto result = SurfaceControl::CreateFromWindow(rosenWebId, "test_window", uiContext, true);
+        ASSERT_NE(result, nullptr);
+        EXPECT_EQ(parentNode->GetChildren().size(), 1u);
+        keepAlive = result->surfaceNode_;
+
+        // The registry entry is removed before the surface control is destroyed
+        WebDelegateSurfaceRegistry::Instance().RemoveSurfaceRsNode(rosenWebId);
+    }
+    // Registry miss at destruction: the early return skips the explicit RemoveChild,
+    // so the still-alive child stays attached and nothing crashes.
+    EXPECT_EQ(parentNode->GetChildren().size(), 1u);
+
+    manager.isMultiInstanceOpen_ = false;
+}
+
+/**
+ * @tc.name: SurfaceControl_Destructor_Root_SurfaceNodeNull_098.
+ * @tc.desc: Test destroying root SurfaceControls with a null surfaceNode: the
+ *           in-process branch misses the registry and returns early, the gpu
+ *           branch forwards the removal to the (unregistered) browser host
+ *           adapter; both must not crash.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceControlTest, SurfaceControl_Destructor_Root_SurfaceNodeNull_098, TestSize.Level1)
+{
+    // Root + in-process: rosenWebId 0 is never in the registry → early return
+    sptr<SurfaceControl> inProcessSc = new SurfaceControl(nullptr, nullptr, true, 0, true);
+    ASSERT_NE(inProcessSc, nullptr);
+    inProcessSc = nullptr;
+
+    // Root + gpu: UpdateDelegateContainerNode is a no-op without a browser host
+    sptr<SurfaceControl> gpuSc = new SurfaceControl(nullptr, nullptr, true, 0, false);
+    ASSERT_NE(gpuSc, nullptr);
+    gpuSc = nullptr;
 }
 
 }

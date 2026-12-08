@@ -19,6 +19,7 @@
 #include <functional>
 #include <mutex>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include "common/rs_common_def.h"
@@ -28,6 +29,9 @@
 #include "ui/rs_ui_context_manager.h"
 
 namespace OHOS {
+namespace Rosen {
+class RSTransaction;
+}
 namespace NWeb {
 struct OH_Rect;
 
@@ -115,10 +119,11 @@ public:
     void SetDisplayRect(SurfaceControl* surfaceControl, float x, float y, float w, float h);
     void ClearBufferQueueCache(SurfaceControl* surfaceControl, bool cleanAll);
     std::shared_ptr<OHOS::Rosen::RSUIContext> GetRSUIContext();
-    bool IsBindSurfaceControl();
-    void SetBindSurfaceControl(bool isBindSurfaceControl);
     bool IsInProcess();
     void SetInProcess(bool inProcess);
+    void RunRotationAnimation();
+    uint64_t GetRosenWebId() { return rosenWebId_; }
+    void SetRotationTransaction(const std::shared_ptr<Rosen::RSTransaction>& rsTransaction);
 
 private:
     SurfaceTransaction(const SurfaceTransaction&) = delete;
@@ -126,15 +131,33 @@ private:
     SurfaceTransaction(SurfaceTransaction&&) = delete;
     SurfaceTransaction& operator=(SurfaceTransaction&&) = delete;
     static void OnCompleteCallBack(uint64_t timestamp, uint64_t srcId, std::queue<uint64_t> seqNums);
+    void StretchVideoSurfacesBeforeAnimation();
+    bool IsRotationChanging() const;
+    std::shared_ptr<Rosen::RSTransaction> GetRotationTransaction() const;
+    std::shared_ptr<Rosen::RSTransaction> TakeRotationTransaction();
+    struct SurfaceRectRecord {
+        wptr<SurfaceControl> surface;
+        SurfaceRect rect;
+        bool valid = false;
+    };
+    SurfaceRectRecord* GetRectRecord(const std::string& name);
+
     OnCompleteCallback onCompleteCallback_;
     std::vector<std::function<void()>> transactionCommands_;
     std::vector<std::function<void()>> bufferCommands_;
-    std::set<sptr<SurfaceControl>> surfaceControls_;
+    std::vector<std::function<void(bool isRotate)>> boundsChangeCommands_;
+    SurfaceRectRecord containerBounds_;
+    SurfaceRectRecord childBounds_;
+    SurfaceRectRecord childVideoBounds_;
     sptr<Rosen::SurfaceTransactionListener> listener_ = nullptr;
     std::shared_ptr<OHOS::Rosen::RSUIContext> uiContext_ = nullptr;
     std::shared_ptr<OHOS::Rosen::RSUIDirector> rsUIDirector_ = nullptr;
-    bool isBindSurfaceControl_ = false;
     bool inProcess_ = false;
+    bool isRotate_ = false;
+    uint64_t rosenWebId_ = 0;
+
+    mutable std::mutex rotationTransactionMutex_;
+    std::shared_ptr<Rosen::RSTransaction> rotationTransaction_ = nullptr;
 };
 } // namespace NWeb
 } // namespace OHOS

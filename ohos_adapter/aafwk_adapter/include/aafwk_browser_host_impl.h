@@ -55,6 +55,8 @@ private:
 
     int32_t HandleUpdateDelegateContainerNode(MessageParcel &data, MessageParcel &reply);
 
+    int32_t HandleRegisterGpuService(MessageParcel &data, MessageParcel &reply);
+
     using BrowserHostFunc = std::function<int32_t(BrowserHost*, MessageParcel &data, MessageParcel &reply)>;
 
     std::map<uint32_t, BrowserHostFunc> memberFuncMap_;

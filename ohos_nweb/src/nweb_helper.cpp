@@ -17,6 +17,7 @@
 #include "faultloggerd_client.h"
 
 #include <chrono>
+#include <cinttypes>
 #include <cstdint>
 #include <refbase.h>
 #include <surface.h>
@@ -27,7 +28,11 @@
 #include "application_context.h"
 #include "ark_web_nweb_webview_bridge_helper.h"
 #include "config_policy_utils.h"
+#include "ibrowser.h"
+#include "iremote_object.h"
 #include "locale_config.h"
+#include "message_option.h"
+#include "message_parcel.h"
 #include "nweb_config_helper.h"
 #include "nweb_adapter_helper.h"
 #include "nweb_api_level.h"
@@ -36,10 +41,12 @@
 #include "nweb_hisysevent.h"
 #include "nweb_log.h"
 #include "nweb_surface_adapter.h"
+#include "transaction/rs_transaction.h"
 #include "parameter.h"
 #include "parameters.h"
 #include "arkweb_utils.h"
 #include "ohos_adapter/include/ark_res_sched_client_adapter.h"
+#include "web_surface_registry.h"
 #if defined(hidebug_async_stack)
 #include "async_stack.h"
 #endif
@@ -1807,6 +1814,50 @@ void NWebHelper::RemoveNWebActiveStatus(int32_t nwebId)
 {
     WVLOG_D("Erase nwebId: %{public}d", nwebId);
     nwebActiveStatusMap_.erase(nwebId);
+}
+
+bool NWebHelper::SendRotationToGpuProcess(uint64_t rosenWebId,
+    const std::shared_ptr<Rosen::RSTransaction>& rsTransaction)
+{
+    sptr<IRemoteObject> gpuService = WebGpuChannelRegistry::Instance().GetGpuService();
+    if (gpuService == nullptr) {
+        WVLOG_E("DelegateTag gpu service is not registered yet.");
+        return false;
+    }
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    option.SetFlags(MessageOption::TF_ASYNC);
+    if (!data.WriteInterfaceToken(IGpuService::GetDescriptor())) {
+        WVLOG_E("DelegateTag write interface token failed.");
+        return false;
+    }
+    if (!data.WriteUint64(rosenWebId)) {
+        WVLOG_E("DelegateTag write rosenWebId failed.");
+        return false;
+    }
+    if (!data.WriteBool(rsTransaction != nullptr)) {
+        WVLOG_E("DelegateTag write transaction flag failed.");
+        return false;
+    }
+    if (rsTransaction) {
+        auto pid = rsTransaction->GetParentPid();
+        rsTransaction->SetParentPid(getpid());
+        if (!data.WriteParcelable(rsTransaction.get())) {
+            WVLOG_E("DelegateTag marshall rs transaction failed");
+            return false;
+        }
+        rsTransaction->SetParentPid(pid);
+    }
+
+    int32_t ret = gpuService->SendRequest(
+        static_cast<uint32_t>(IGpuService::Message::TRANSFER_RS_TRANSACTION), data, reply, option);
+    if (ret != 0) {
+        WVLOG_E("DelegateTag send rs transaction failed, error code = %{public}d", ret);
+        return false;
+    }
+    WVLOG_D("DelegateTag sent rsTransaction to gpu, rosenWebId = %{public}" PRIu64, rosenWebId);
+    return true;
 }
 
 bool NWebHelper::IsNWebInActiveStatusMap(int32_t nwebId)

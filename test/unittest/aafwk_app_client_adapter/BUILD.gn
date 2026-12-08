@@ -21,6 +21,9 @@ config("module_private_config") {
 
   include_dirs = [
     "../../../ohos_adapter/aafwk_adapter/include",
+    "../../../ohos_adapter/graphic_adapter/src/surface_control",
+    "../../../ohos_adapter/graphic_adapter/src/surface_control/interface",
+    "../../../arkweb_utils",
   ]
 }
 
@@ -31,7 +34,10 @@ ohos_unittest("nweb_aafwk_client_test") {
 
   configs = [ ":module_private_config" ]
 
-  deps = [ "$webview_path/ohos_adapter:nweb_ohos_adapter" ]
+  deps = [
+    "$webview_path/ohos_adapter:nweb_ohos_adapter",
+    "$webview_path/arkweb_utils:libarkweb_utils",
+  ]
 
   external_deps = [
     "ability_base:want",
@@ -47,6 +53,8 @@ ohos_unittest("nweb_aafwk_client_test") {
     "graphic_2d:librender_service_client",
     "graphic_surface:surface",
     "hilog:libhilog",
+    "hitrace:hitrace_meter",
+    "init:libbegetutil",
     "ipc:ipc_core",
     "zlib:libz",
   ]

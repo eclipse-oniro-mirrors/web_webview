@@ -34,6 +34,10 @@
 #include "nweb_web_site_config_callback.h"
 #include "application_state_change_callback.h"
 
+namespace OHOS::Rosen {
+class RSTransaction;
+}
+
 namespace OHOS::NWeb {
 struct NwebScheme {
     const std::string name;
@@ -170,6 +174,7 @@ public:
     void SetNWebActiveStatus(int32_t nwebId, bool nwebActiveStatus);
     void RemoveNWebActiveStatus(int32_t nwebId);
     bool IsNWebInActiveStatusMap(int32_t nwebId);
+    bool SendRotationToGpuProcess(uint64_t rosenWebId, const std::shared_ptr<Rosen::RSTransaction>& rsTransaction);
 
     std::string DumpArkWebInfo(const std::string& param = "");
 

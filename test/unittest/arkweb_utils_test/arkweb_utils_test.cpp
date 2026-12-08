@@ -21,6 +21,10 @@
 #include "arkweb_utils.cpp"
 #include "parameters.h"
 #include "system_properties_adapter_impl.h"
+#include "web_surface_registry.h"
+#include "iremote_object.h"
+#include "ipc_object_stub.h"
+#include "ui/rs_surface_node.h"
 
 using namespace testing::ext;
 
@@ -1271,4 +1275,56 @@ HWTEST_F(ArkWebUtilsTest, ArkWebUtilsTest_UpdateAppInfoFromCmdline_001, TestSize
     EXPECT_EQ(getActiveWebEngineVersion(), ArkWebEngineVersion::M132);
     OHOS::system::SetParameter("web.engine.enforce", std::to_string(webEngineEnforce));
 }
-} // namespace OHOS::NWeb
+/**
+ * @brief WebGpuChannelRegistry::Instance returns the same singleton.
+ */
+HWTEST_F(ArkWebUtilsTest, WebGpuChannelRegistry_Instance_001, TestSize.Level1)
+{
+    auto& instance1 = OHOS::NWeb::WebGpuChannelRegistry::Instance();
+    auto& instance2 = OHOS::NWeb::WebGpuChannelRegistry::Instance();
+    EXPECT_EQ(&instance1, &instance2);
+}
+
+/**
+ * @brief WebGpuChannelRegistry Set/Get gpu service round trip: default null, a real
+ *        remote object is stored and returned, and null clears it.
+ */
+HWTEST_F(ArkWebUtilsTest, WebGpuChannelRegistry_SetGetGpuService_001, TestSize.Level1)
+{
+    auto& registry = OHOS::NWeb::WebGpuChannelRegistry::Instance();
+    // Reset to a known state
+    registry.SetGpuService(nullptr);
+    EXPECT_EQ(registry.GetGpuService(), nullptr);
+
+    OHOS::sptr<OHOS::IRemoteObject> remote = new OHOS::IPCObjectStub();
+    ASSERT_NE(remote, nullptr);
+    registry.SetGpuService(remote);
+    EXPECT_EQ(registry.GetGpuService().GetRefPtr(), remote.GetRefPtr());
+
+    registry.SetGpuService(nullptr);
+    EXPECT_EQ(registry.GetGpuService(), nullptr);
+}
+
+/**
+ * @brief WebDelegateSurfaceRegistry Set/Get/Remove node round trip: unknown and
+ *        removed ids return nullptr.
+ */
+HWTEST_F(ArkWebUtilsTest, WebDelegateSurfaceRegistry_SetGetRemoveNode_001, TestSize.Level1)
+{
+    auto& registry = OHOS::NWeb::WebDelegateSurfaceRegistry::Instance();
+    constexpr uint64_t nodeId = 4321;
+    EXPECT_EQ(registry.GetSurfaceRsNode(nodeId), nullptr);
+
+    OHOS::Rosen::RSSurfaceNodeConfig config;
+    config.SurfaceNodeName = "registry_test_node";
+    auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
+    ASSERT_NE(surfaceNode, nullptr);
+    std::shared_ptr<OHOS::Rosen::RSNode> node = surfaceNode;
+
+    registry.SetSurfaceRsNode(nodeId, node);
+    EXPECT_EQ(registry.GetSurfaceRsNode(nodeId), node);
+
+    registry.RemoveSurfaceRsNode(nodeId);
+    EXPECT_EQ(registry.GetSurfaceRsNode(nodeId), nullptr);
+}
+} // namespace OHOS::ArkWeb

@@ -19,6 +19,7 @@
 #include <atomic>
 #include <memory>
 #include <refbase.h>
+#include <string>
 #include <vector>
 #include <mutex>
 
@@ -42,23 +43,29 @@ class RSProxyNode;
 class RSSurfaceNode;
 class RSUIContext;
 
+struct SurfaceRect {
+    float x = 0.0f;
+    float y = 0.0f;
+    float w = 0.0f;
+    float h = 0.0f;
+};
+
 class RSC_EXPORT SurfaceControl : public RefBase {
 public:
     using BufferReleaseCallback = std::function<void(int releaseFenceFd)>;
     explicit SurfaceControl(std::shared_ptr<OHOS::Rosen::RSSurfaceNode> surfaceNode,
-        std::shared_ptr<OHOS::Rosen::RSNode> parentNode, bool isRootSurface, uint64_t rosenWebNodeId);
+        std::shared_ptr<OHOS::Rosen::RSNode> parentNode, bool isRootSurface, uint64_t rosenWebNodeId, bool inProcess);
     ~SurfaceControl() override;
     SurfaceControl(const SurfaceControl&) = delete;
     SurfaceControl& operator=(const SurfaceControl&) = delete;
     SurfaceControl(SurfaceControl&&) = delete;
     SurfaceControl& operator=(SurfaceControl&&) = delete;
 
-    static sptr<SurfaceControl> CreateFromWindow(NativeWindow* window, const char* name,
+    static sptr<SurfaceControl> CreateFromWindow(uint64_t rosenWebId, const char* name,
         std::shared_ptr<OHOS::Rosen::RSUIContext> uiContext, bool in_process);
     static sptr<SurfaceControl> Create(const char* name,
         std::shared_ptr<OHOS::Rosen::RSUIContext> uiContext, bool in_process);
-    static std::shared_ptr<OHOS::Rosen::RSUIContext> GetRSUIContext();
-    static void SetConnectToRenderObject(OHOS::sptr<OHOS::IRemoteObject> rsHandle);
+    static void SetConnectToRenderObject(OHOS::sptr<OHOS::IRemoteObject> connectToRender);
     static OHOS::sptr<OHOS::IRemoteObject> GetConnectToRenderObject();
     static void AddDelegateContainerNodeOnClient(uint64_t parentNodeId,
         const std::shared_ptr<Rosen::RSSurfaceNode>& surfaceNode);
@@ -68,7 +75,7 @@ public:
     void SetVisibility(bool visibility);
     void SetZOrder(int32_t zOrder);
     void SetBuffer(sptr<SurfaceBuffer> buffer, UniqueFd fenceFd, const BufferReleaseCallback& callback);
-    void SetBounds(float x, float y, float w, float h);
+    void SetBounds(float x, float y, float w, float h, bool isRotate);
     void SetPivot(float x, float y);
     void SetBufferTransform(GraphicTransformType transform);
     void SetDamageRegion(std::vector<Rect> rects);
@@ -76,13 +83,16 @@ public:
     void SetBackgroundColor(float red, float green, float blue, float alpha);
     void SetHardwareEnableHint(bool enable);
     void SetSrcRect(float x, float y, float w, float h);
-    void SetDisplayRect(float x, float y, float w, float h);
+    void SetDisplayRect(float x, float y, float w, float h, bool isRotate);
     bool IsRootSurface() const;
     void ClearBufferQueueCache(bool cleanAll);
-    uint64_t GetRosenWebNodeId() { return rosenWebNodeId_; }
+    uint64_t GetRosenWebNodeId() const { return rosenWebNodeId_; }
+    bool IsInProcess() const { return inProcess_; }
+    bool GetStagedBounds(SurfaceRect& rect) const;
+    std::string GetName() const;
 
 private:
-    void SetBoundsInner(float x, float y, float w, float h);
+    void SetBoundsInner(float x, float y, float w, float h, bool isRotate);
 
     std::shared_ptr<Rosen::ModifierNG::RSModifier> pivotModifier_;
     std::shared_ptr<Rosen::ModifierNG::RSModifier> visibilityModifier_;
@@ -92,11 +102,12 @@ private:
     std::shared_ptr<OHOS::Rosen::RSNode> parentNode_ = nullptr;
     bool isRootSurface_ = false;
     uint64_t rosenWebNodeId_ = 0;
+    bool inProcess_ = false;
     int32_t zOrder_ = -1;
+    bool isFirstSetBounds_ = true;
 
     static inline std::mutex rsUiContextMutex_;
     static inline OHOS::sptr<OHOS::IRemoteObject> connectToRender_ = nullptr;
-    static inline std::shared_ptr<OHOS::Rosen::RSUIDirector> rsUIDirector_ = nullptr;
     static std::map<uint64_t, std::shared_ptr<OHOS::Rosen::RSSurfaceNode>> delegateContainerNodeMap_;
 };
 } // namespace OHOS::NWeb

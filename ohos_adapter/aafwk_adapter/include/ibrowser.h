@@ -16,6 +16,8 @@
 #ifndef OHOS_ABILITY_RUNTIME_IBROWSER_H
 #define OHOS_ABILITY_RUNTIME_IBROWSER_H
 
+#include <memory>
+
 #include "iremote_broker.h"
 #include "irender_scheduler.h"
 #include "surface.h"
@@ -47,6 +49,8 @@ public:
     virtual void UpdateDelegateContainerNode(uint64_t parentNodeId,
         const std::shared_ptr<Rosen::RSSurfaceNode>& surfaceNode, bool isAddNode) = 0;
 
+    virtual void RegisterGpuService(const sptr<IRemoteObject>& gpuService) {}
+
     enum class Message {
         QUERY_RENDER_SURFACE = 1,
         REPORT_THREAD = 2,
@@ -54,6 +58,20 @@ public:
         DESTROY_RENDER_SURFACE = 4,
         QUERY_BUFFER_TYPE_LEAK = 5,
         UPDATE_DELEGATE_CONTAINER_NODE = 6,
+        REGISTER_GPU_SERVICE = 7,
+    };
+};
+
+/**
+ * @class IGpuService
+ * Ipc interface exposed by the gpu process, called from the app main process.
+*/
+class IGpuService : public IRemoteBroker {
+public:
+    DECLARE_INTERFACE_DESCRIPTOR(u"ohos.appexecfwk.GpuService");
+
+    enum class Message {
+        TRANSFER_RS_TRANSACTION = 1,
     };
 };
 } // namespace NWeb

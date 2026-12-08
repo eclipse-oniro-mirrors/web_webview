@@ -20,6 +20,7 @@
 #include "ui/rs_surface_node.h"
 #include "ui/rs_ui_director.h"
 #include "ui/rs_ui_context.h"
+#include "transaction/rs_transaction.h"
 
 #define private public
 #include "surface_transaction.h"
@@ -220,8 +221,7 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_OnCompleteCallBack_CallbackF
  */
 HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Commit_UiContextNull_008, TestSize.Level1)
 {
-    // transaction_ was created with nullptr, listener_ is null
-    // SurfaceControl::GetRSUIContext() returns nullptr when connectToRender_ is not set
+    // transaction_ was created with nullptr, listener_ is null and uiContext_ stays null
     transaction_->transactionCommands_.push_back([]() {});
     EXPECT_EQ(transaction_->transactionCommands_.size(), 1u);
     transaction_->Commit();
@@ -250,7 +250,7 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Reparent_NullSurfaceControl_
  */
 HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Reparent_IsRootSurfaceFalse_010, TestSize.Level1)
 {
-    sptr<SurfaceControl> ctrl = new SurfaceControl(nullptr, nullptr, false, 0);
+    sptr<SurfaceControl> ctrl = new SurfaceControl(nullptr, nullptr, false, 0, false);
     EXPECT_FALSE(ctrl->IsRootSurface()); // isRootSurface_=false
     size_t cmdSizeBefore = transaction_->transactionCommands_.size();
     transaction_->Reparent(ctrl.GetRefPtr(), nullptr);
@@ -298,8 +298,9 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Setters_NullSurfaceControl_0
  */
 HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Setters_ValidSurfaceControl_012, TestSize.Level1)
 {
-    sptr<SurfaceControl> ctrl = new SurfaceControl(nullptr, nullptr, false, 0);
+    sptr<SurfaceControl> ctrl = new SurfaceControl(nullptr, nullptr, false, 0, false);
     size_t cmdSizeBefore = transaction_->transactionCommands_.size();
+    size_t boundsCmdSizeBefore = transaction_->boundsChangeCommands_.size();
 
     transaction_->SetVisibility(ctrl.GetRefPtr(), true);
     EXPECT_EQ(transaction_->transactionCommands_.size(), cmdSizeBefore + 1);
@@ -307,66 +308,112 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Setters_ValidSurfaceControl_
     transaction_->SetZOrder(ctrl.GetRefPtr(), 5);
     EXPECT_EQ(transaction_->transactionCommands_.size(), cmdSizeBefore + 2);
 
+    // SetBounds/SetDisplayRect are deferred to boundsChangeCommands_ (rotation animation)
     transaction_->SetBounds(ctrl.GetRefPtr(), 1.0f, 2.0f, 3.0f, 4.0f);
-    EXPECT_EQ(transaction_->transactionCommands_.size(), cmdSizeBefore + 3);
+    EXPECT_EQ(transaction_->boundsChangeCommands_.size(), boundsCmdSizeBefore + 1);
 
     transaction_->SetPivot(ctrl.GetRefPtr(), 0.5f, 0.5f);
-    EXPECT_EQ(transaction_->transactionCommands_.size(), cmdSizeBefore + 4);
+    EXPECT_EQ(transaction_->transactionCommands_.size(), cmdSizeBefore + 3);
 
     transaction_->SetBufferAlpha(ctrl.GetRefPtr(), 0.5f);
-    EXPECT_EQ(transaction_->transactionCommands_.size(), cmdSizeBefore + 5);
+    EXPECT_EQ(transaction_->transactionCommands_.size(), cmdSizeBefore + 4);
 
     transaction_->SetBackgroundColor(ctrl.GetRefPtr(), 0.0f, 1.0f, 0.0f, 1.0f);
-    EXPECT_EQ(transaction_->transactionCommands_.size(), cmdSizeBefore + 6);
+    EXPECT_EQ(transaction_->transactionCommands_.size(), cmdSizeBefore + 5);
 
     transaction_->SetHardwareEnableHint(ctrl.GetRefPtr(), true);
-    EXPECT_EQ(transaction_->transactionCommands_.size(), cmdSizeBefore + 7);
+    EXPECT_EQ(transaction_->transactionCommands_.size(), cmdSizeBefore + 6);
 
     transaction_->SetSrcRect(ctrl.GetRefPtr(), 1.0f, 2.0f, 3.0f, 4.0f);
-    EXPECT_EQ(transaction_->transactionCommands_.size(), cmdSizeBefore + 8);
+    EXPECT_EQ(transaction_->transactionCommands_.size(), cmdSizeBefore + 7);
 
     transaction_->SetDisplayRect(ctrl.GetRefPtr(), 1.0f, 2.0f, 3.0f, 4.0f);
-    EXPECT_EQ(transaction_->transactionCommands_.size(), cmdSizeBefore + 9);
+    EXPECT_EQ(transaction_->boundsChangeCommands_.size(), boundsCmdSizeBefore + 2);
 
     transaction_->ClearBufferQueueCache(ctrl.GetRefPtr(), true);
 }
 
 /**
+ * @tc.name: SurfaceTransaction_Setters_RectRecords_012b
+ * @tc.desc: Test that SetBounds/SetDisplayRect record the target rect in the
+ *           SurfaceRectRecord selected by the surface name (container/video/child).
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Setters_RectRecords_012b, TestSize.Level1)
+{
+    OHOS::Rosen::RSSurfaceNodeConfig containerConfig;
+    containerConfig.SurfaceNodeName = "delegate_container";
+    auto containerNode = OHOS::Rosen::RSSurfaceNode::Create(containerConfig, false);
+    ASSERT_NE(containerNode, nullptr);
+    sptr<SurfaceControl> containerCtrl =
+        new SurfaceControl(std::move(containerNode), nullptr, false, 0, false);
+
+    OHOS::Rosen::RSSurfaceNodeConfig videoConfig;
+    videoConfig.SurfaceNodeName = "web_video";
+    auto videoNode = OHOS::Rosen::RSSurfaceNode::Create(videoConfig, false);
+    ASSERT_NE(videoNode, nullptr);
+    sptr<SurfaceControl> videoCtrl = new SurfaceControl(std::move(videoNode), nullptr, false, 0, false);
+
+    OHOS::Rosen::RSSurfaceNodeConfig childConfig;
+    childConfig.SurfaceNodeName = "web_child";
+    auto childNode = OHOS::Rosen::RSSurfaceNode::Create(childConfig, false);
+    ASSERT_NE(childNode, nullptr);
+    sptr<SurfaceControl> childCtrl = new SurfaceControl(std::move(childNode), nullptr, false, 0, false);
+
+    transaction_->SetBounds(containerCtrl.GetRefPtr(), 1.0f, 2.0f, 3.0f, 4.0f);
+    EXPECT_TRUE(transaction_->containerBounds_.valid);
+    EXPECT_NE(transaction_->containerBounds_.surface.promote(), nullptr);
+    EXPECT_FLOAT_EQ(transaction_->containerBounds_.rect.x, 1.0f);
+    EXPECT_FLOAT_EQ(transaction_->containerBounds_.rect.w, 3.0f);
+
+    transaction_->SetDisplayRect(videoCtrl.GetRefPtr(), 5.0f, 6.0f, 7.0f, 8.0f);
+    EXPECT_TRUE(transaction_->childVideoBounds_.valid);
+    EXPECT_FLOAT_EQ(transaction_->childVideoBounds_.rect.x, 5.0f);
+    EXPECT_FLOAT_EQ(transaction_->childVideoBounds_.rect.h, 8.0f);
+
+    transaction_->SetBounds(childCtrl.GetRefPtr(), 9.0f, 10.0f, 11.0f, 12.0f);
+    EXPECT_TRUE(transaction_->childBounds_.valid);
+    EXPECT_FLOAT_EQ(transaction_->childBounds_.rect.y, 10.0f);
+    EXPECT_FLOAT_EQ(transaction_->childBounds_.rect.w, 11.0f);
+
+    transaction_->boundsChangeCommands_.clear();
+    transaction_->containerBounds_ = {};
+    transaction_->childBounds_ = {};
+    transaction_->childVideoBounds_ = {};
+}
+
+/**
  * @tc.name: SurfaceTransaction_SetBuffer_Valid_013
- * @tc.desc: Test SetBuffer with valid SurfaceControl (command pushed to bufferCommands_
- *           and SurfaceControl added to surfaceControls_)
+ * @tc.desc: Test SetBuffer with valid SurfaceControl (command pushed to bufferCommands_)
  * @tc.type: FUNC
  * @tc.require: issueNumber
  */
 HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_SetBuffer_Valid_013, TestSize.Level1)
 {
-    sptr<SurfaceControl> ctrl = new SurfaceControl(nullptr, nullptr, false, 0);
+    sptr<SurfaceControl> ctrl = new SurfaceControl(nullptr, nullptr, false, 0, false);
     size_t bufCmdSizeBefore = transaction_->bufferCommands_.size();
-    size_t surfCtrlSizeBefore = transaction_->surfaceControls_.size();
 
     transaction_->SetBuffer(ctrl.GetRefPtr(), nullptr, -1, [](int) {});
 
     EXPECT_EQ(transaction_->bufferCommands_.size(), bufCmdSizeBefore + 1);
-    EXPECT_EQ(transaction_->surfaceControls_.size(), surfCtrlSizeBefore + 1);
 }
 
 /**
  * @tc.name: SurfaceTransaction_SetBufferTransform_Valid_014
  * @tc.desc: Test SetBufferTransform with valid SurfaceControl (command pushed to
- *           transactionCommands_ and SurfaceControl added to surfaceControls_)
+ *           transactionCommands_)
  * @tc.type: FUNC
  * @tc.require: issueNumber
  */
 HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_SetBufferTransform_Valid_014, TestSize.Level1)
 {
-    sptr<SurfaceControl> ctrl = new SurfaceControl(nullptr, nullptr, false, 0);
+    sptr<SurfaceControl> ctrl = new SurfaceControl(nullptr, nullptr, false, 0, false);
     size_t cmdSizeBefore = transaction_->transactionCommands_.size();
-    size_t surfCtrlSizeBefore = transaction_->surfaceControls_.size();
 
     transaction_->SetBufferTransform(ctrl.GetRefPtr(), GraphicTransformType::GRAPHIC_ROTATE_NONE);
 
     EXPECT_EQ(transaction_->transactionCommands_.size(), cmdSizeBefore + 1);
-    EXPECT_EQ(transaction_->surfaceControls_.size(), surfCtrlSizeBefore + 1);
 }
 
 /**
@@ -378,7 +425,7 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_SetBufferTransform_Valid_014
  */
 HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_SetDamageRegion_CountZero_015, TestSize.Level1)
 {
-    sptr<SurfaceControl> ctrl = new SurfaceControl(nullptr, nullptr, false, 0);
+    sptr<SurfaceControl> ctrl = new SurfaceControl(nullptr, nullptr, false, 0, false);
     size_t cmdSizeBefore = transaction_->transactionCommands_.size();
 
     transaction_->SetDamageRegion(ctrl.GetRefPtr(), nullptr, 0);
@@ -397,7 +444,7 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_SetDamageRegion_CountZero_01
  */
 HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_SetDamageRegion_ValidRectsCountZero_015b, TestSize.Level1)
 {
-    sptr<SurfaceControl> ctrl = new SurfaceControl(nullptr, nullptr, false, 0);
+    sptr<SurfaceControl> ctrl = new SurfaceControl(nullptr, nullptr, false, 0, false);
     OH_Rect dummyRect = {0, 0, 0, 0};
     size_t cmdSizeBefore = transaction_->transactionCommands_.size();
  
@@ -415,7 +462,7 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_SetDamageRegion_ValidRectsCo
  */
 HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_SetDamageRegion_ValidCount_016, TestSize.Level1)
 {
-    sptr<SurfaceControl> ctrl = new SurfaceControl(nullptr, nullptr, false, 0);
+    sptr<SurfaceControl> ctrl = new SurfaceControl(nullptr, nullptr, false, 0, false);
     OH_Rect rects[] = {{1, 2, 3, 4}, {5, 6, 7, 8}};
     size_t cmdSizeBefore = transaction_->transactionCommands_.size();
 
@@ -489,20 +536,16 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_SetDamageRegion_Commit_019, 
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
     ASSERT_NE(surfaceNode, nullptr);
  
-    sptr<SurfaceControl> ctrl = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+    sptr<SurfaceControl> ctrl = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
     ASSERT_NE(ctrl, nullptr);
  
-    // Set up RSUIContext so Commit() can proceed
+    // Set up RSUIContext so Commit() can proceed (Commit now uses uiContext_ directly)
     auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
     manager.isMultiInstanceOpen_ = true;
     sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
     auto uiContext = manager.CreateRSUIContext(mockRemote);
     ASSERT_NE(uiContext, nullptr);
- 
-    auto director = OHOS::Rosen::RSUIDirector::Create(nullptr, uiContext);
-    ASSERT_NE(director, nullptr);
-    SurfaceControl::rsUIDirector_ = director;
- 
+
     // Create a new SurfaceTransaction with valid RSHandle
     ASSERT_NE(mockWindow_, nullptr);
     ASSERT_NE(producerSurface_, nullptr);
@@ -510,21 +553,21 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_SetDamageRegion_Commit_019, 
     producerSurface_->SetUserData("delegate_connect_to_render", std::to_string(handle));
     auto txn = new SurfaceTransaction(reinterpret_cast<OHNativeWindow*>(mockWindow_));
     ASSERT_NE(txn, nullptr);
- 
+    txn->uiContext_ = uiContext;
+
     // SetDamageRegion pushes a command, then Commit executes it
     size_t cmdSizeBefore = txn->transactionCommands_.size();
     OH_Rect rects[] = {{1, 2, 3, 4}};
     txn->SetDamageRegion(ctrl.GetRefPtr(), rects, 1);
     EXPECT_EQ(txn->transactionCommands_.size(), cmdSizeBefore + 1);
- 
+
     // Commit executes the lambda, calling surface->SetDamageRegion
     txn->Commit();
     EXPECT_EQ(txn->transactionCommands_.size(), 0u);
- 
+
     delete txn;
- 
+
     // Clean up
-    SurfaceControl::rsUIDirector_ = nullptr;
     SurfaceControl::SetConnectToRenderObject(nullptr);
     manager.isMultiInstanceOpen_ = false;
 }
@@ -544,7 +587,7 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Reparent_IsRootSurfaceTrue_0
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
     ASSERT_NE(surfaceNode, nullptr);
     uint64_t testNodeId = 555;
-    sptr<SurfaceControl> ctrl = new SurfaceControl(std::move(surfaceNode), nullptr, true, testNodeId);
+    sptr<SurfaceControl> ctrl = new SurfaceControl(std::move(surfaceNode), nullptr, true, testNodeId, false);
     ASSERT_NE(ctrl, nullptr);
     EXPECT_TRUE(ctrl->IsRootSurface());
     EXPECT_EQ(ctrl->GetRosenWebNodeId(), testNodeId);
@@ -621,18 +664,46 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_GetRSUIContext_DefaultNull_0
 }
 
 /**
- * @tc.name: SurfaceTransaction_SetBindSurfaceControl_024
- * @tc.desc: Test SetBindSurfaceControl/IsBindSurfaceControl default value and toggling.
+ * @tc.name: SurfaceTransaction_GetRosenWebId_Default_024
+ * @tc.desc: Test GetRosenWebId default value (0) for a transaction created
+ *           with a null window, and rosenWebId parsed from the surface's
+ *           delegate_node_id user data in the constructor.
  * @tc.type: FUNC
  * @tc.require: issue#I16d68
  */
-HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_SetBindSurfaceControl_024, TestSize.Level1)
+HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_GetRosenWebId_Default_024, TestSize.Level1)
 {
-    EXPECT_FALSE(transaction_->IsBindSurfaceControl());
-    transaction_->SetBindSurfaceControl(true);
-    EXPECT_TRUE(transaction_->IsBindSurfaceControl());
-    transaction_->SetBindSurfaceControl(false);
-    EXPECT_FALSE(transaction_->IsBindSurfaceControl());
+    EXPECT_EQ(transaction_->GetRosenWebId(), 0u);
+
+    if (mockWindow_ && producerSurface_) {
+        sptr<IRemoteObject> realRemote = new OHOS::IPCObjectStub();
+        uint64_t handle = reinterpret_cast<uint64_t>(realRemote.GetRefPtr());
+        producerSurface_->SetUserData("delegate_connect_to_render", std::to_string(handle));
+
+        producerSurface_->SetUserData("delegate_node_id", "123456789");
+        auto txn = new SurfaceTransaction(reinterpret_cast<OHNativeWindow*>(mockWindow_));
+        ASSERT_NE(txn, nullptr);
+        EXPECT_EQ(txn->GetRosenWebId(), 123456789u);
+        delete txn;
+
+        // Invalid node id string keeps rosenWebId_ at 0
+        producerSurface_->SetUserData("delegate_node_id", "not_a_number");
+        auto txn2 = new SurfaceTransaction(reinterpret_cast<OHNativeWindow*>(mockWindow_));
+        ASSERT_NE(txn2, nullptr);
+        EXPECT_EQ(txn2->GetRosenWebId(), 0u);
+        delete txn2;
+
+        // Invalid rs handle: constructor returns before parsing node id
+        producerSurface_->SetUserData("delegate_connect_to_render", "0");
+        producerSurface_->SetUserData("delegate_node_id", "123456789");
+        auto txn3 = new SurfaceTransaction(reinterpret_cast<OHNativeWindow*>(mockWindow_));
+        ASSERT_NE(txn3, nullptr);
+        EXPECT_EQ(txn3->GetRosenWebId(), 0u);
+        delete txn3;
+
+        producerSurface_->SetUserData("delegate_node_id", "");
+        SurfaceControl::SetConnectToRenderObject(nullptr);
+    }
 }
 
 /**
@@ -651,43 +722,44 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_SetInProcess_025, TestSize.L
 }
 
 /**
- * @tc.name: SurfaceTransaction_Commit_BoundUiContextNull_026
- * @tc.desc: Test Commit with IsBindSurfaceControl=true but uiContext_ null:
- *           the bound uiContext_ (null) is used instead of the static fallback,
- *           so Commit fails early and pending commands are NOT cleared.
+ * @tc.name: SurfaceTransaction_Commit_UiContextNull_DeferredCommands_026
+ * @tc.desc: Test Commit with a null uiContext_: Commit fails early and pending
+ *           transaction/bounds/buffer commands are NOT cleared.
  * @tc.type: FUNC
  * @tc.require: issue#I16d68
  */
-HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Commit_BoundUiContextNull_026, TestSize.Level1)
+HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Commit_UiContextNull_DeferredCommands_026, TestSize.Level1)
 {
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
-
-    transaction_->SetBindSurfaceControl(true);
-    EXPECT_TRUE(transaction_->IsBindSurfaceControl());
 
     transaction_->transactionCommands_.push_back([]() {});
+    transaction_->boundsChangeCommands_.push_back([](bool isRotate) {});
+    transaction_->bufferCommands_.push_back([]() {});
     EXPECT_EQ(transaction_->transactionCommands_.size(), 1u);
+    EXPECT_EQ(transaction_->boundsChangeCommands_.size(), 1u);
+    EXPECT_EQ(transaction_->bufferCommands_.size(), 1u);
     transaction_->Commit();
-    // Bound uiContext_ is null → early return, commands should NOT be cleared
+    // uiContext_ is null → early return, commands should NOT be cleared
     EXPECT_EQ(transaction_->transactionCommands_.size(), 1u);
+    EXPECT_EQ(transaction_->boundsChangeCommands_.size(), 1u);
+    EXPECT_EQ(transaction_->bufferCommands_.size(), 1u);
     transaction_->transactionCommands_.clear();
-    transaction_->SetBindSurfaceControl(false);
+    transaction_->boundsChangeCommands_.clear();
+    transaction_->bufferCommands_.clear();
 }
 
 /**
- * @tc.name: SurfaceTransaction_Commit_BoundUiContextValid_027
- * @tc.desc: Test Commit with IsBindSurfaceControl=true and a non-null uiContext_:
- *           the bound uiContext_ is used (the static fallback is null), so Commit
- *           proceeds and clears pending commands. Covers both inProcess=true
- *           (client Begin/Commit) and inProcess=false (implicit flush) paths.
+ * @tc.name: SurfaceTransaction_Commit_UiContextValid_027
+ * @tc.desc: Test Commit with a non-null uiContext_: Commit proceeds and clears
+ *           pending commands. Covers both inProcess=true (client Begin/Commit)
+ *           and inProcess=false (implicit flush) paths, plus the deferred
+ *           boundsChangeCommands_ executed with isRotate=false.
  * @tc.type: FUNC
  * @tc.require: issue#I16d68
  */
-HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Commit_BoundUiContextValid_027, TestSize.Level1)
+HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Commit_UiContextValid_027, TestSize.Level1)
 {
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
 
     auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
     manager.isMultiInstanceOpen_ = true;
@@ -696,24 +768,26 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Commit_BoundUiContextValid_0
     ASSERT_NE(uiContext, nullptr);
 
     transaction_->uiContext_ = uiContext;
-    transaction_->SetBindSurfaceControl(true);
 
     // inProcess=true: ScopedTransaction uses Begin/Commit on the client side
     transaction_->SetInProcess(true);
     transaction_->transactionCommands_.push_back([]() {});
+    transaction_->boundsChangeCommands_.push_back([](bool isRotate) {});
     ASSERT_EQ(transaction_->transactionCommands_.size(), 1u);
     transaction_->Commit();
     EXPECT_EQ(transaction_->transactionCommands_.size(), 0u);
+    EXPECT_EQ(transaction_->boundsChangeCommands_.size(), 0u);
 
     // inProcess=false: ScopedTransaction flushes the implicit transaction
     transaction_->SetInProcess(false);
     transaction_->transactionCommands_.push_back([]() {});
+    transaction_->boundsChangeCommands_.push_back([](bool isRotate) {});
     ASSERT_EQ(transaction_->transactionCommands_.size(), 1u);
     transaction_->Commit();
     EXPECT_EQ(transaction_->transactionCommands_.size(), 0u);
+    EXPECT_EQ(transaction_->boundsChangeCommands_.size(), 0u);
 
     transaction_->uiContext_ = nullptr;
-    transaction_->SetBindSurfaceControl(false);
     transaction_->SetInProcess(false);
     manager.isMultiInstanceOpen_ = false;
 }
@@ -739,7 +813,6 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Constructor_InitializesUiCon
             EXPECT_EQ(txn->uiContext_, txn->rsUIDirector_->GetRSUIContext());
         }
         EXPECT_EQ(txn->GetRSUIContext(), txn->uiContext_);
-        EXPECT_FALSE(txn->IsBindSurfaceControl());
         EXPECT_FALSE(txn->IsInProcess());
         delete txn;
 
@@ -803,13 +876,12 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_ScopedTransaction_AddCommand
 HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_SetVisibility_Commit_031, TestSize.Level1)
 {
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
 
     OHOS::Rosen::RSSurfaceNodeConfig config;
     config.SurfaceNodeName = "txn_visibility_commit_node";
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
     ASSERT_NE(surfaceNode, nullptr);
-    sptr<SurfaceControl> ctrl = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+    sptr<SurfaceControl> ctrl = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
     ASSERT_NE(ctrl, nullptr);
     EXPECT_EQ(ctrl->visibilityModifier_.get(), nullptr);
 
@@ -820,7 +892,6 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_SetVisibility_Commit_031, Te
     ASSERT_NE(uiContext, nullptr);
 
     transaction_->uiContext_ = uiContext;
-    transaction_->SetBindSurfaceControl(true);
 
     transaction_->SetVisibility(ctrl.GetRefPtr(), true);
     EXPECT_EQ(transaction_->transactionCommands_.size(), 1u);
@@ -832,29 +903,28 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_SetVisibility_Commit_031, Te
     EXPECT_TRUE(ctrl->surfaceNode_->GetStagingProperties().GetVisible());
 
     transaction_->uiContext_ = nullptr;
-    transaction_->SetBindSurfaceControl(false);
     manager.isMultiInstanceOpen_ = false;
 }
 
 /**
  * @tc.name: SurfaceTransaction_Setters_Commit_032
  * @tc.desc: Test SetBufferAlpha and SetBounds command execution via Commit with a valid
- *           bound uiContext: the lambdas call SurfaceControl::SetBufferAlpha/SetBounds,
+ *           uiContext: the lambdas call SurfaceControl::SetBufferAlpha/SetBounds,
  *           which must also add the corresponding modifiers (delegate composite
- *           white-screen fix).
+ *           white-screen fix). SetBounds is deferred to boundsChangeCommands_ and
+ *           executed with isRotate=false when no rotation transaction is pending.
  * @tc.type: FUNC
  * @tc.require: issueNumber
  */
 HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Setters_Commit_032, TestSize.Level1)
 {
     SurfaceControl::connectToRender_ = nullptr;
-    SurfaceControl::rsUIDirector_ = nullptr;
 
     OHOS::Rosen::RSSurfaceNodeConfig config;
     config.SurfaceNodeName = "delegate_container";
     auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
     ASSERT_NE(surfaceNode, nullptr);
-    sptr<SurfaceControl> ctrl = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0);
+    sptr<SurfaceControl> ctrl = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
     ASSERT_NE(ctrl, nullptr);
     // Pivot modifier is created by the constructor; alpha/bounds are not
     EXPECT_NE(ctrl->pivotModifier_.get(), nullptr);
@@ -868,13 +938,14 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Setters_Commit_032, TestSize
     ASSERT_NE(uiContext, nullptr);
 
     transaction_->uiContext_ = uiContext;
-    transaction_->SetBindSurfaceControl(true);
 
     transaction_->SetBufferAlpha(ctrl.GetRefPtr(), 0.5f);
     transaction_->SetBounds(ctrl.GetRefPtr(), 0.0f, 0.0f, 100.0f, 200.0f);
-    EXPECT_EQ(transaction_->transactionCommands_.size(), 2u);
+    EXPECT_EQ(transaction_->transactionCommands_.size(), 1u);
+    EXPECT_EQ(transaction_->boundsChangeCommands_.size(), 1u);
     transaction_->Commit();
     EXPECT_EQ(transaction_->transactionCommands_.size(), 0u);
+    EXPECT_EQ(transaction_->boundsChangeCommands_.size(), 0u);
 
     // Commit executed the lambdas: both modifiers were added by the setters.
     // Staging alpha composes the node alpha with the NG modifier alpha (0.5 * 0.5).
@@ -886,7 +957,448 @@ HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Setters_Commit_032, TestSize
     EXPECT_FLOAT_EQ(bounds[3], 200.0f);
 
     transaction_->uiContext_ = nullptr;
-    transaction_->SetBindSurfaceControl(false);
+    manager.isMultiInstanceOpen_ = false;
+}
+
+/**
+ * @tc.name: SurfaceTransaction_RotationTransaction_SetGetTake_033
+ * @tc.desc: Test SetRotationTransaction/GetRotationTransaction/TakeRotationTransaction:
+ *           Take only returns the transaction when isRotate_ is set (rotation in
+ *           progress), otherwise the transaction is kept for a later animation.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_RotationTransaction_SetGetTake_033, TestSize.Level1)
+{
+    EXPECT_EQ(transaction_->GetRotationTransaction(), nullptr);
+
+    auto rsTransaction = std::make_shared<Rosen::RSTransaction>();
+    ASSERT_NE(rsTransaction, nullptr);
+    transaction_->SetRotationTransaction(rsTransaction);
+    EXPECT_EQ(transaction_->GetRotationTransaction(), rsTransaction);
+
+    // isRotate_ is false: Take does not consume the transaction
+    EXPECT_EQ(transaction_->TakeRotationTransaction(), nullptr);
+    EXPECT_EQ(transaction_->GetRotationTransaction(), rsTransaction);
+
+    // isRotate_ is true: Take consumes the transaction and resets the flag
+    transaction_->isRotate_ = true;
+    auto taken = transaction_->TakeRotationTransaction();
+    EXPECT_EQ(taken, rsTransaction);
+    EXPECT_EQ(transaction_->GetRotationTransaction(), nullptr);
+    EXPECT_FALSE(transaction_->isRotate_);
+
+    // Take twice: nothing left
+    EXPECT_EQ(transaction_->TakeRotationTransaction(), nullptr);
+}
+
+/**
+ * @tc.name: SurfaceTransaction_GetRectRecord_034
+ * @tc.desc: Test GetRectRecord routing by surface name:
+ *           "container" → containerBounds_, "video" → childVideoBounds_, else → childBounds_.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_GetRectRecord_034, TestSize.Level1)
+{
+    EXPECT_EQ(transaction_->GetRectRecord("delegate_container"), &transaction_->containerBounds_);
+    EXPECT_EQ(transaction_->GetRectRecord("container_node"), &transaction_->containerBounds_);
+    EXPECT_EQ(transaction_->GetRectRecord("web_video"), &transaction_->childVideoBounds_);
+    EXPECT_EQ(transaction_->GetRectRecord("video"), &transaction_->childVideoBounds_);
+    EXPECT_EQ(transaction_->GetRectRecord("web_child"), &transaction_->childBounds_);
+    EXPECT_EQ(transaction_->GetRectRecord(""), &transaction_->childBounds_);
+}
+
+/**
+ * @tc.name: SurfaceTransaction_IsRotationChanging_035
+ * @tc.desc: Test IsRotationChanging: requires a valid container record with a live
+ *           surface, staged bounds of the opposite orientation of the target rect.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_IsRotationChanging_035, TestSize.Level1)
+{
+    // Invalid record → false
+    EXPECT_FALSE(transaction_->IsRotationChanging());
+
+    // Valid record but dead surface (wptr cannot promote) → false
+    transaction_->containerBounds_.valid = true;
+    transaction_->containerBounds_.rect = { 0.0f, 0.0f, 720.0f, 1280.0f };
+    EXPECT_FALSE(transaction_->IsRotationChanging());
+    transaction_->containerBounds_ = {};
+
+    OHOS::Rosen::RSSurfaceNodeConfig config;
+    config.SurfaceNodeName = "delegate_container";
+    auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
+    ASSERT_NE(surfaceNode, nullptr);
+    sptr<SurfaceControl> ctrl = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
+    ASSERT_NE(ctrl, nullptr);
+
+    // Staged bounds not set (w/h = 0) → GetStagedBounds fails → false
+    transaction_->containerBounds_.surface = wptr<SurfaceControl>(ctrl.GetRefPtr());
+    transaction_->containerBounds_.rect = { 0.0f, 0.0f, 720.0f, 1280.0f };
+    transaction_->containerBounds_.valid = true;
+    EXPECT_FALSE(transaction_->IsRotationChanging());
+
+    // Staged landscape → target portrait: rotation changing
+    ctrl->surfaceNode_->SetBounds(0.0f, 0.0f, 1280.0f, 720.0f);
+    transaction_->containerBounds_.rect = { 0.0f, 0.0f, 720.0f, 1280.0f };
+    EXPECT_TRUE(transaction_->IsRotationChanging());
+
+    // Staged portrait → target landscape: rotation changing
+    ctrl->surfaceNode_->SetBounds(0.0f, 0.0f, 720.0f, 1280.0f);
+    transaction_->containerBounds_.rect = { 0.0f, 0.0f, 1280.0f, 720.0f };
+    EXPECT_TRUE(transaction_->IsRotationChanging());
+
+    // Same orientation (landscape → landscape): no rotation
+    ctrl->surfaceNode_->SetBounds(0.0f, 0.0f, 1280.0f, 720.0f);
+    transaction_->containerBounds_.rect = { 0.0f, 0.0f, 1920.0f, 1080.0f };
+    EXPECT_FALSE(transaction_->IsRotationChanging());
+
+    transaction_->containerBounds_ = {};
+}
+
+/**
+ * @tc.name: SurfaceTransaction_StretchVideoSurfacesBeforeAnimation_036
+ * @tc.desc: Test StretchVideoSurfacesBeforeAnimation: invalid records or dead
+ *           surfaces return early; valid records stretch the video surface by
+ *           the ratio of target video rect to target ui rect over staged ui rect.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_StretchVideoSurfacesBeforeAnimation_036, TestSize.Level1)
+{
+    // No valid records → no crash
+    transaction_->StretchVideoSurfacesBeforeAnimation();
+
+    // Only childBounds_ valid → early return
+    transaction_->childBounds_.valid = true;
+    transaction_->childBounds_.rect = { 0.0f, 0.0f, 720.0f, 1280.0f };
+    transaction_->StretchVideoSurfacesBeforeAnimation();
+    transaction_->childBounds_ = {};
+
+    OHOS::Rosen::RSSurfaceNodeConfig uiConfig;
+    uiConfig.SurfaceNodeName = "web_child";
+    auto uiNode = OHOS::Rosen::RSSurfaceNode::Create(uiConfig, false);
+    ASSERT_NE(uiNode, nullptr);
+    sptr<SurfaceControl> uiCtrl = new SurfaceControl(std::move(uiNode), nullptr, false, 0, false);
+    ASSERT_NE(uiCtrl, nullptr);
+
+    OHOS::Rosen::RSSurfaceNodeConfig videoConfig;
+    videoConfig.SurfaceNodeName = "web_video";
+    auto videoNode = OHOS::Rosen::RSSurfaceNode::Create(videoConfig, false);
+    ASSERT_NE(videoNode, nullptr);
+    sptr<SurfaceControl> videoCtrl = new SurfaceControl(std::move(videoNode), nullptr, false, 0, false);
+    ASSERT_NE(videoCtrl, nullptr);
+
+    // Staged ui bounds: 720x1280, target ui rect 360x640 (half scale)
+    uiCtrl->surfaceNode_->SetBounds(0.0f, 0.0f, 720.0f, 1280.0f);
+    transaction_->childBounds_.surface = wptr<SurfaceControl>(uiCtrl.GetRefPtr());
+    transaction_->childBounds_.rect = { 0.0f, 0.0f, 360.0f, 640.0f };
+    transaction_->childBounds_.valid = true;
+
+    // Invalid target video rect (w=0) → early return, video bounds untouched
+    transaction_->childVideoBounds_.surface = wptr<SurfaceControl>(videoCtrl.GetRefPtr());
+    transaction_->childVideoBounds_.rect = { 0.0f, 0.0f, 0.0f, 100.0f };
+    transaction_->childVideoBounds_.valid = true;
+    transaction_->StretchVideoSurfacesBeforeAnimation();
+    auto videoBounds0 = videoCtrl->surfaceNode_->GetStagingProperties().GetBounds();
+    EXPECT_FLOAT_EQ(videoBounds0[2], 0.0f);
+
+    // Valid video target: video 90x160 at (36, 64) → stretched to 180x320 at (72, 128)
+    transaction_->childVideoBounds_.rect = { 36.0f, 64.0f, 90.0f, 160.0f };
+    transaction_->StretchVideoSurfacesBeforeAnimation();
+    auto videoBounds = videoCtrl->surfaceNode_->GetStagingProperties().GetBounds();
+    EXPECT_FLOAT_EQ(videoBounds[0], 72.0f);
+    EXPECT_FLOAT_EQ(videoBounds[1], 128.0f);
+    EXPECT_FLOAT_EQ(videoBounds[2], 180.0f);
+    EXPECT_FLOAT_EQ(videoBounds[3], 320.0f);
+
+    transaction_->childBounds_ = {};
+    transaction_->childVideoBounds_ = {};
+}
+
+/**
+ * @tc.name: SurfaceTransaction_RunRotationAnimation_NoTransaction_037
+ * @tc.desc: Test RunRotationAnimation without a pending rotation transaction:
+ *           early return, deferred bounds commands stay pending.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_RunRotationAnimation_NoTransaction_037, TestSize.Level1)
+{
+    transaction_->boundsChangeCommands_.push_back([](bool isRotate) {});
+    transaction_->RunRotationAnimation();
+    EXPECT_EQ(transaction_->boundsChangeCommands_.size(), 1u);
+    transaction_->boundsChangeCommands_.clear();
+}
+
+/**
+ * @tc.name: SurfaceTransaction_RunRotationAnimation_NullUiContext_038
+ * @tc.desc: Test RunRotationAnimation with a pending rotation transaction but a
+ *           null uiContext_: the rotation transaction is consumed, the error is
+ *           logged and deferred bounds commands stay pending.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_RunRotationAnimation_NullUiContext_038, TestSize.Level1)
+{
+    auto rsTransaction = std::make_shared<Rosen::RSTransaction>();
+    ASSERT_NE(rsTransaction, nullptr);
+    transaction_->SetRotationTransaction(rsTransaction);
+    transaction_->isRotate_ = true;
+    transaction_->boundsChangeCommands_.push_back([](bool isRotate) {});
+
+    transaction_->RunRotationAnimation();
+    EXPECT_EQ(transaction_->boundsChangeCommands_.size(), 1u);
+    // The pending rotation transaction was consumed by TakeRotationTransaction
+    EXPECT_EQ(transaction_->GetRotationTransaction(), nullptr);
+    EXPECT_FALSE(transaction_->isRotate_);
+
+    transaction_->boundsChangeCommands_.clear();
+}
+
+namespace {
+// Creates a SurfaceControl whose RSSurfaceNode has the given staged bounds.
+sptr<SurfaceControl> CreateStagedSurfaceControl(const std::string& name, float width, float height)
+{
+    OHOS::Rosen::RSSurfaceNodeConfig config;
+    config.SurfaceNodeName = name;
+    auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
+    if (surfaceNode == nullptr) {
+        return nullptr;
+    }
+    surfaceNode->SetBounds(0.0f, 0.0f, width, height);
+    return new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
+}
+} // namespace
+
+/**
+ * @tc.name: SurfaceTransaction_Commit_RotationDeferred_039
+ * @tc.desc: Test Commit with a pending rotation transaction and a rotation-changing
+ *           container: the bounds commands are deferred (not executed with
+ *           isRotate=false), isRotate_ is set for the follow-up animation, and the
+ *           video surface is stretched to its relative position before the animation.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Commit_RotationDeferred_039, TestSize.Level1)
+{
+    SurfaceControl::connectToRender_ = nullptr;
+
+    auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
+    manager.isMultiInstanceOpen_ = true;
+    sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+    auto uiContext = manager.CreateRSUIContext(mockRemote);
+    ASSERT_NE(uiContext, nullptr);
+    transaction_->uiContext_ = uiContext;
+
+    // Staged landscape, target portrait → rotation changing
+    auto ctrl = CreateStagedSurfaceControl("delegate_container", 1280.0f, 720.0f);
+    ASSERT_NE(ctrl, nullptr);
+    transaction_->containerBounds_.surface = wptr<SurfaceControl>(ctrl.GetRefPtr());
+    transaction_->containerBounds_.rect = { 0.0f, 0.0f, 720.0f, 1280.0f };
+    transaction_->containerBounds_.valid = true;
+
+    // Valid child/video records so Commit stretches the video before the animation
+    auto uiCtrl = CreateStagedSurfaceControl("web_child", 720.0f, 1280.0f);
+    ASSERT_NE(uiCtrl, nullptr);
+    transaction_->childBounds_.surface = wptr<SurfaceControl>(uiCtrl.GetRefPtr());
+    transaction_->childBounds_.rect = { 0.0f, 0.0f, 360.0f, 640.0f };
+    transaction_->childBounds_.valid = true;
+
+    auto videoCtrl = CreateStagedSurfaceControl("web_video", 0.0f, 0.0f);
+    ASSERT_NE(videoCtrl, nullptr);
+    transaction_->childVideoBounds_.surface = wptr<SurfaceControl>(videoCtrl.GetRefPtr());
+    transaction_->childVideoBounds_.rect = { 36.0f, 64.0f, 90.0f, 160.0f };
+    transaction_->childVideoBounds_.valid = true;
+
+    transaction_->SetRotationTransaction(std::make_shared<Rosen::RSTransaction>());
+
+    transaction_->SetBounds(ctrl.GetRefPtr(), 0.0f, 0.0f, 720.0f, 1280.0f);
+    EXPECT_EQ(transaction_->boundsChangeCommands_.size(), 1u);
+
+    transaction_->Commit();
+    // Rotation pending: bounds commands deferred to RunRotationAnimation
+    EXPECT_EQ(transaction_->boundsChangeCommands_.size(), 1u);
+    EXPECT_TRUE(transaction_->isRotate_);
+
+    // The video surface was stretched to 180x320 at (72, 128) before the animation
+    auto videoBounds = videoCtrl->surfaceNode_->GetStagingProperties().GetBounds();
+    EXPECT_FLOAT_EQ(videoBounds[0], 72.0f);
+    EXPECT_FLOAT_EQ(videoBounds[1], 128.0f);
+    EXPECT_FLOAT_EQ(videoBounds[2], 180.0f);
+    EXPECT_FLOAT_EQ(videoBounds[3], 320.0f);
+
+    // The container bounds were not applied yet (still landscape staged bounds)
+    auto bounds = ctrl->surfaceNode_->GetStagingProperties().GetBounds();
+    EXPECT_FLOAT_EQ(bounds[2], 1280.0f);
+    EXPECT_FLOAT_EQ(bounds[3], 720.0f);
+
+    // Consume the pending rotation state
+    EXPECT_NE(transaction_->TakeRotationTransaction(), nullptr);
+    EXPECT_FALSE(transaction_->isRotate_);
+
+    transaction_->boundsChangeCommands_.clear();
+    transaction_->containerBounds_ = {};
+    transaction_->childBounds_ = {};
+    transaction_->childVideoBounds_ = {};
+    transaction_->uiContext_ = nullptr;
+    manager.isMultiInstanceOpen_ = false;
+}
+
+/**
+ * @tc.name: SurfaceTransaction_RunRotationAnimation_Valid_040
+ * @tc.desc: Test RunRotationAnimation with a pending rotation transaction and a
+ *           valid uiContext: the deferred bounds commands are executed with
+ *           isRotate=true and the rect records are reset.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_RunRotationAnimation_Valid_040, TestSize.Level1)
+{
+    SurfaceControl::connectToRender_ = nullptr;
+
+    auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
+    manager.isMultiInstanceOpen_ = true;
+    sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+    auto uiContext = manager.CreateRSUIContext(mockRemote);
+    ASSERT_NE(uiContext, nullptr);
+    transaction_->uiContext_ = uiContext;
+
+    auto rsTransaction = std::make_shared<Rosen::RSTransaction>();
+    ASSERT_NE(rsTransaction, nullptr);
+    transaction_->SetRotationTransaction(rsTransaction);
+    transaction_->isRotate_ = true;
+
+    transaction_->containerBounds_.valid = true;
+    transaction_->childBounds_.valid = true;
+    transaction_->childVideoBounds_.valid = true;
+
+    bool receivedIsRotate = false;
+    transaction_->boundsChangeCommands_.push_back([&receivedIsRotate](bool isRotate) {
+        receivedIsRotate = isRotate;
+    });
+
+    transaction_->RunRotationAnimation();
+    // Bounds commands executed with isRotate=true and cleared
+    EXPECT_TRUE(receivedIsRotate);
+    EXPECT_EQ(transaction_->boundsChangeCommands_.size(), 0u);
+    // Rect records were reset
+    EXPECT_FALSE(transaction_->containerBounds_.valid);
+    EXPECT_FALSE(transaction_->childBounds_.valid);
+    EXPECT_FALSE(transaction_->childVideoBounds_.valid);
+    // Rotation transaction consumed
+    EXPECT_EQ(transaction_->GetRotationTransaction(), nullptr);
+    EXPECT_FALSE(transaction_->isRotate_);
+
+    transaction_->uiContext_ = nullptr;
+    manager.isMultiInstanceOpen_ = false;
+}
+
+/**
+ * @tc.name: SurfaceTransaction_Commit_RotationNotChanging_041
+ * @tc.desc: Test Commit with a pending rotation transaction whose target keeps the
+ *           same orientation (no rotation changing): the deferred bounds commands are
+ *           executed immediately with isRotate=false and isRotate_ stays false.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_Commit_RotationNotChanging_041, TestSize.Level1)
+{
+    SurfaceControl::connectToRender_ = nullptr;
+
+    auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
+    manager.isMultiInstanceOpen_ = true;
+    sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+    auto uiContext = manager.CreateRSUIContext(mockRemote);
+    ASSERT_NE(uiContext, nullptr);
+    transaction_->uiContext_ = uiContext;
+
+    OHOS::Rosen::RSSurfaceNodeConfig config;
+    config.SurfaceNodeName = "delegate_container";
+    auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
+    ASSERT_NE(surfaceNode, nullptr);
+    sptr<SurfaceControl> ctrl = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
+    ASSERT_NE(ctrl, nullptr);
+
+    // Staged landscape, target also landscape: rotation NOT changing
+    ctrl->surfaceNode_->SetBounds(0.0f, 0.0f, 1280.0f, 720.0f);
+    transaction_->containerBounds_.surface = wptr<SurfaceControl>(ctrl.GetRefPtr());
+    transaction_->containerBounds_.rect = { 0.0f, 0.0f, 1920.0f, 1080.0f };
+    transaction_->containerBounds_.valid = true;
+
+    transaction_->SetRotationTransaction(std::make_shared<Rosen::RSTransaction>());
+
+    bool receivedIsRotate = true;
+    transaction_->boundsChangeCommands_.push_back([&receivedIsRotate](bool isRotate) {
+        receivedIsRotate = isRotate;
+    });
+
+    transaction_->Commit();
+    // No rotation changing: bounds commands executed immediately with isRotate=false
+    EXPECT_FALSE(receivedIsRotate);
+    EXPECT_EQ(transaction_->boundsChangeCommands_.size(), 0u);
+    EXPECT_FALSE(transaction_->isRotate_);
+    // The rotation transaction is still pending (not consumed by an animation)
+    EXPECT_NE(transaction_->GetRotationTransaction(), nullptr);
+
+    transaction_->containerBounds_ = {};
+    transaction_->uiContext_ = nullptr;
+    manager.isMultiInstanceOpen_ = false;
+}
+
+/**
+ * @tc.name: SurfaceTransaction_CommitRotationEndToEnd_042
+ * @tc.desc: Test the full rotation flow through the SurfaceControlUtils::Transaction
+ *           wrapper: Commit defers the bounds commands when a rotation is pending,
+ *           then the wrapper's RunRotationAnimation consumes the rotation and runs
+ *           the deferred commands with isRotate=true, resetting the rect records.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(SurfaceTransactionTest, SurfaceTransaction_CommitRotationEndToEnd_042, TestSize.Level1)
+{
+    SurfaceControl::connectToRender_ = nullptr;
+
+    auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
+    manager.isMultiInstanceOpen_ = true;
+    sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+    auto uiContext = manager.CreateRSUIContext(mockRemote);
+    ASSERT_NE(uiContext, nullptr);
+    transaction_->uiContext_ = uiContext;
+
+    OHOS::Rosen::RSSurfaceNodeConfig config;
+    config.SurfaceNodeName = "delegate_container";
+    auto surfaceNode = OHOS::Rosen::RSSurfaceNode::Create(config, false);
+    ASSERT_NE(surfaceNode, nullptr);
+    sptr<SurfaceControl> ctrl = new SurfaceControl(std::move(surfaceNode), nullptr, false, 0, false);
+    ASSERT_NE(ctrl, nullptr);
+
+    // Staged landscape, target portrait: rotation changing
+    ctrl->surfaceNode_->SetBounds(0.0f, 0.0f, 1280.0f, 720.0f);
+    transaction_->containerBounds_.surface = wptr<SurfaceControl>(ctrl.GetRefPtr());
+    transaction_->containerBounds_.rect = { 0.0f, 0.0f, 720.0f, 1280.0f };
+    transaction_->containerBounds_.valid = true;
+
+    transaction_->SetRotationTransaction(std::make_shared<Rosen::RSTransaction>());
+
+    bool receivedIsRotate = false;
+    transaction_->boundsChangeCommands_.push_back([&receivedIsRotate](bool isRotate) {
+        receivedIsRotate = isRotate;
+    });
+
+    // The wrapper runs Commit and then RunRotationAnimation
+    SurfaceControlUtils::Transaction::Commit(reinterpret_cast<OH_SurfaceTransaction*>(transaction_));
+
+    // The animation consumed the rotation and executed the deferred command
+    EXPECT_TRUE(receivedIsRotate);
+    EXPECT_EQ(transaction_->boundsChangeCommands_.size(), 0u);
+    EXPECT_FALSE(transaction_->isRotate_);
+    EXPECT_EQ(transaction_->GetRotationTransaction(), nullptr);
+    EXPECT_FALSE(transaction_->containerBounds_.valid);
+
+    transaction_->uiContext_ = nullptr;
     manager.isMultiInstanceOpen_ = false;
 }
 

@@ -23,6 +23,8 @@
 #include "aafwk_browser_client_adapter_impl.h"
 #include "aafwk_browser_host_impl.h"
 #include "producer_surface.h"
+#include "surface_transaction.h"
+#include "oh_surface_control.h"
 #undef private
 
 #include "native_window.h"
@@ -32,6 +34,14 @@
 #include "process_uid_define.h"
 #include "surface_utils.h"
 #include "ui/rs_surface_node.h"
+#include "iconsumer_surface.h"
+#include "ipc_object_stub.h"
+#include "ipc_types.h"
+#include "message_parcel.h"
+#include "parameters.h"
+#include "surface.h"
+#include "transaction/rs_transaction.h"
+#include "web_surface_registry.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -510,6 +520,43 @@ HWTEST_F(NWebAafwkAdapterTest, NWebAafwkAdapter_StartRenderProcess_008, TestSize
     pid_t red = 1;
     result = g_adapter->GetRenderProcessTerminationStatus(red, statused);
     EXPECT_NE(RESULT_OK, result);
+}
+
+/**
+ * @tc.name: NWebAafwkAdapter_NotifyBrowserFd_RegisterGpuService_001.
+ * @tc.desc: Test NotifyBrowserFd with the delegated compositing param enabled:
+ *           the gpu service host is registered to the browser host through a
+ *           REGISTER_GPU_SERVICE request. This test must run before
+ *           NWebAafwkAdapter_NotifyBrowserFd_009 because the param is read once
+ *           into a function-local static.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(NWebAafwkAdapterTest, NWebAafwkAdapter_NotifyBrowserFd_RegisterGpuService_001, TestSize.Level1)
+{
+    OHOS::system::SetParameter("web.delegatedCompositing.enable", "true");
+
+    std::shared_ptr<AafwkRenderSchedulerHostAdapter> adapter = std::make_shared<RenderScheduler>();
+    ASSERT_NE(adapter, nullptr);
+    std::shared_ptr<AafwkRenderSchedulerImpl> render = std::make_shared<AafwkRenderSchedulerImpl>(adapter);
+    ASSERT_NE(render, nullptr);
+
+    // With a non-null browser remote, the enabled path sends REGISTER_GPU_SERVICE
+    sptr<MockIRemoteObject> mockRemote = new MockIRemoteObject();
+    ASSERT_NE(mockRemote, nullptr);
+    EXPECT_CALL(*mockRemote, SendRequest(
+        static_cast<uint32_t>(IBrowser::Message::REGISTER_GPU_SERVICE), _, _, _))
+        .WillOnce(Return(RESULT_OK));
+    render->NotifyBrowserFd(1, 2, 3, mockRemote);
+
+    // Reset the globally registered gpu service (HandleRegisterGpuService is not
+    // reached with the mock remote, but keep the state clean for other tests).
+    WebGpuChannelRegistry::Instance().SetGpuService(nullptr);
+
+    // Restore the param so other test binaries on the same device are not
+    // affected (system params persist); the value read by this process is
+    // already cached in the function-local static of NotifyBrowserFd.
+    OHOS::system::SetParameter("web.delegatedCompositing.enable", "false");
 }
 
 /**
@@ -2061,6 +2108,360 @@ HWTEST_F(NWebAafwkAdapterTest, NWebAafwkAdapter_BrowserHostImpl_DestroyRenderSur
     EXPECT_EQ(host->surfaceIdToNodeId_.count(surfaceId), 0u);
 
     delete host;
+}
+
+/**
+ * @tc.name: NWebAafwkAdapter_BrowserClient_RegisterGpuService_001.
+ * @tc.desc: Test BrowserClient::RegisterGpuService with a null impl (Remote() is
+ *           nullptr) and a null gpuService: early returns without SendRequest.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(NWebAafwkAdapterTest, NWebAafwkAdapter_BrowserClient_RegisterGpuService_001, TestSize.Level1)
+{
+    sptr<IRemoteObject> nullImpl;
+    auto client = new BrowserClient(nullImpl);
+    ASSERT_NE(client, nullptr);
+
+    // Remote() is null and gpuService is null: both early-return paths
+    sptr<IRemoteObject> gpuService = new OHOS::IPCObjectStub(u"test_gpu_service");
+    ASSERT_NE(gpuService, nullptr);
+    client->RegisterGpuService(gpuService);
+    client->RegisterGpuService(nullptr);
+    EXPECT_NE(client, nullptr);
+    delete client;
+}
+
+/**
+ * @tc.name: NWebAafwkAdapter_BrowserClient_RegisterGpuService_002.
+ * @tc.desc: Test BrowserClient::RegisterGpuService with a valid remote: the
+ *           REGISTER_GPU_SERVICE code is sent; a failed SendRequest only logs.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(NWebAafwkAdapterTest, NWebAafwkAdapter_BrowserClient_RegisterGpuService_002, TestSize.Level1)
+{
+    sptr<IRemoteObject> gpuService = new OHOS::IPCObjectStub(u"test_gpu_service_2");
+    ASSERT_NE(gpuService, nullptr);
+
+    // SendRequest fails
+    sptr<MockIRemoteObject> mockImpl = new MockIRemoteObject();
+    auto failClient = new BrowserClient(mockImpl);
+    ASSERT_NE(failClient, nullptr);
+    EXPECT_CALL(*mockImpl, SendRequest(
+        static_cast<uint32_t>(IBrowser::Message::REGISTER_GPU_SERVICE), _, _, _))
+        .WillOnce(Return(NWEB_ERROR));
+    failClient->RegisterGpuService(gpuService);
+    delete failClient;
+
+    // SendRequest succeeds
+    sptr<MockIRemoteObject> mockImpl2 = new MockIRemoteObject();
+    auto okClient = new BrowserClient(mockImpl2);
+    ASSERT_NE(okClient, nullptr);
+    EXPECT_CALL(*mockImpl2, SendRequest(
+        static_cast<uint32_t>(IBrowser::Message::REGISTER_GPU_SERVICE), _, _, _))
+        .WillOnce(Return(RESULT_OK));
+    okClient->RegisterGpuService(gpuService);
+    delete okClient;
+}
+
+/**
+ * @tc.name: NWebAafwkAdapter_BrowserClient_RegisterGpuService_003.
+ * @tc.desc: Test BrowserClient::RegisterGpuService with a valid remote but a null
+ *           gpuService: it returns early and no request is sent.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(NWebAafwkAdapterTest, NWebAafwkAdapter_BrowserClient_RegisterGpuService_003, TestSize.Level1)
+{
+    sptr<MockIRemoteObject> mockImpl = new MockIRemoteObject();
+    ASSERT_NE(mockImpl, nullptr);
+    EXPECT_CALL(*mockImpl, SendRequest(_, _, _, _)).Times(0);
+    auto client = new BrowserClient(mockImpl);
+    ASSERT_NE(client, nullptr);
+    client->RegisterGpuService(nullptr);
+    delete client;
+}
+
+/**
+ * @tc.name: NWebAafwkAdapter_BrowserHost_HandleRegisterGpuService_001.
+ * @tc.desc: Test BrowserHost::HandleRegisterGpuService: without a remote object the
+ *           handler returns 0 early; with a remote object the gpu service is stored
+ *           in WebGpuChannelRegistry.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(NWebAafwkAdapterTest, NWebAafwkAdapter_BrowserHost_HandleRegisterGpuService_001, TestSize.Level1)
+{
+    WebGpuChannelRegistry::Instance().SetGpuService(nullptr);
+    std::shared_ptr<AafwkBrowserHostAdapter> hostAdapter = nullptr;
+    auto host = new AafwkBrowserHostImpl(hostAdapter);
+    ASSERT_NE(host, nullptr);
+
+    MessageParcel data;
+    MessageParcel reply;
+    // No remote object written: ReadRemoteObject returns nullptr → early return 0
+    int result = host->HandleRegisterGpuService(data, reply);
+    EXPECT_EQ(result, RESULT_OK);
+    EXPECT_EQ(WebGpuChannelRegistry::Instance().GetGpuService(), nullptr);
+
+    // Valid remote object: the gpu service is registered
+    sptr<IRemoteObject> gpuService = new OHOS::IPCObjectStub(u"test_gpu_service_host");
+    ASSERT_NE(gpuService, nullptr);
+    MessageParcel data2;
+    ASSERT_TRUE(data2.WriteRemoteObject(gpuService));
+    result = host->HandleRegisterGpuService(data2, reply);
+    EXPECT_EQ(result, RESULT_OK);
+    EXPECT_EQ(WebGpuChannelRegistry::Instance().GetGpuService().GetRefPtr(), gpuService.GetRefPtr());
+
+    delete host;
+    WebGpuChannelRegistry::Instance().SetGpuService(nullptr);
+}
+
+/**
+ * @tc.name: NWebAafwkAdapter_BrowserHost_OnRemoteRequest_RegisterGpuService_001.
+ * @tc.desc: Test BrowserHost::OnRemoteRequest with the REGISTER_GPU_SERVICE code:
+ *           the gpu service remote is unmarshalled and registered.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(NWebAafwkAdapterTest, NWebAafwkAdapter_BrowserHost_OnRemoteRequest_RegisterGpuService_001, TestSize.Level1)
+{
+    WebGpuChannelRegistry::Instance().SetGpuService(nullptr);
+    std::shared_ptr<AafwkBrowserHostAdapter> hostAdapter = nullptr;
+    auto host = new AafwkBrowserHostImpl(hostAdapter);
+    ASSERT_NE(host, nullptr);
+
+    uint32_t code = static_cast<uint32_t>(IBrowser::Message::REGISTER_GPU_SERVICE);
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    ASSERT_TRUE(data.WriteInterfaceToken(BrowserHost::GetDescriptor()));
+    sptr<IRemoteObject> gpuService = new OHOS::IPCObjectStub(u"test_gpu_service_remote");
+    ASSERT_NE(gpuService, nullptr);
+    ASSERT_TRUE(data.WriteRemoteObject(gpuService));
+
+    int result = host->OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, RESULT_OK);
+    EXPECT_EQ(WebGpuChannelRegistry::Instance().GetGpuService().GetRefPtr(), gpuService.GetRefPtr());
+
+    delete host;
+    WebGpuChannelRegistry::Instance().SetGpuService(nullptr);
+}
+
+/**
+ * @tc.name: NWebAafwkAdapter_GpuServiceHost_OnRemoteRequest_001.
+ * @tc.desc: Test GpuServiceHost::OnRemoteRequest: a mismatched interface token is
+ *           rejected with ERR_INVALID_STATE; an unknown code falls through to the
+ *           IPCObjectStub default handling.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(NWebAafwkAdapterTest, NWebAafwkAdapter_GpuServiceHost_OnRemoteRequest_001, TestSize.Level1)
+{
+    GpuServiceHost gpuServiceHost;
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+
+    // Empty parcel: token mismatch
+    uint32_t transferCode = static_cast<uint32_t>(IGpuService::Message::TRANSFER_RS_TRANSACTION);
+    int result = gpuServiceHost.OnRemoteRequest(transferCode, data, reply, option);
+    EXPECT_EQ(result, ERR_INVALID_STATE);
+
+    // Wrong descriptor token
+    MessageParcel wrongData;
+    ASSERT_TRUE(wrongData.WriteInterfaceToken(BrowserHost::GetDescriptor()));
+    result = gpuServiceHost.OnRemoteRequest(transferCode, wrongData, reply, option);
+    EXPECT_EQ(result, ERR_INVALID_STATE);
+
+    // Unknown code with the correct token falls through to IPCObjectStub
+    MessageParcel unknownData;
+    ASSERT_TRUE(unknownData.WriteInterfaceToken(GpuServiceHost::GetDescriptor()));
+    uint32_t unknownCode = 999;
+    result = gpuServiceHost.OnRemoteRequest(unknownCode, unknownData, reply, option);
+    EXPECT_NE(result, ERR_NONE);
+}
+
+/**
+ * @tc.name: NWebAafwkAdapter_GpuServiceHost_OnRemoteRequest_002.
+ * @tc.desc: Test GpuServiceHost::OnRemoteRequest with TRANSFER_RS_TRANSACTION:
+ *           an empty rsTransaction is acknowledged with ERR_NONE, and a parcel
+ *           missing the payload is rejected.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(NWebAafwkAdapterTest, NWebAafwkAdapter_GpuServiceHost_OnRemoteRequest_002, TestSize.Level1)
+{
+    GpuServiceHost gpuServiceHost;
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(IGpuService::Message::TRANSFER_RS_TRANSACTION);
+
+    // Valid token + rosenWebId + empty transaction
+    ASSERT_TRUE(data.WriteInterfaceToken(GpuServiceHost::GetDescriptor()));
+    ASSERT_TRUE(data.WriteUint64(TEST_DELEGATE_NODE_ID));
+    ASSERT_TRUE(data.WriteBool(false));
+    int result = gpuServiceHost.OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, ERR_NONE);
+
+    // Valid token but missing payload: rosenWebId read fails
+    MessageParcel shortData;
+    ASSERT_TRUE(shortData.WriteInterfaceToken(GpuServiceHost::GetDescriptor()));
+    result = gpuServiceHost.OnRemoteRequest(code, shortData, reply, option);
+    EXPECT_EQ(result, ERR_INVALID_STATE);
+
+    // rosenWebId ok but transaction flag read fails
+    MessageParcel flagData;
+    ASSERT_TRUE(flagData.WriteInterfaceToken(GpuServiceHost::GetDescriptor()));
+    ASSERT_TRUE(flagData.WriteUint64(TEST_DELEGATE_NODE_ID));
+    result = gpuServiceHost.OnRemoteRequest(code, flagData, reply, option);
+    EXPECT_EQ(result, ERR_INVALID_STATE);
+}
+
+/**
+ * @tc.name: NWebAafwkAdapter_GpuServiceHost_OnRemoteRequest_003.
+ * @tc.desc: Test GpuServiceHost::OnRemoteRequest with TRANSFER_RS_TRANSACTION and a
+ *           marshalled RSTransaction: with no alive SurfaceTransaction bound to the
+ *           rosenWebId the transaction is dropped with an error log and ERR_NONE.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(NWebAafwkAdapterTest, NWebAafwkAdapter_GpuServiceHost_OnRemoteRequest_003, TestSize.Level1)
+{
+    GpuServiceHost gpuServiceHost;
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(IGpuService::Message::TRANSFER_RS_TRANSACTION);
+
+    auto rsTransaction = std::make_shared<Rosen::RSTransaction>();
+    ASSERT_NE(rsTransaction, nullptr);
+    ASSERT_TRUE(data.WriteInterfaceToken(GpuServiceHost::GetDescriptor()));
+    ASSERT_TRUE(data.WriteUint64(TEST_DELEGATE_NODE_ID));
+    ASSERT_TRUE(data.WriteBool(true));
+    ASSERT_TRUE(data.WriteParcelable(rsTransaction.get()));
+
+    // No SurfaceTransaction registered under TEST_DELEGATE_NODE_ID
+    int result = gpuServiceHost.OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, ERR_NONE);
+}
+
+/**
+ * @tc.name: NWebAafwkAdapter_GpuServiceHost_OnRemoteRequest_004.
+ * @tc.desc: Test GpuServiceHost::OnRemoteRequest with TRANSFER_RS_TRANSACTION and a
+ *           marshalled RSTransaction bound to an alive SurfaceTransaction: the
+ *           rotation transaction is stored in the SurfaceTransaction.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(NWebAafwkAdapterTest, NWebAafwkAdapter_GpuServiceHost_OnRemoteRequest_004, TestSize.Level1)
+{
+    // Build a producer surface carrying the delegate user data
+    auto cSurface = IConsumerSurface::Create("gpu_service_host_test");
+    ASSERT_NE(cSurface, nullptr);
+    auto producer = cSurface->GetProducer();
+    ASSERT_NE(producer, nullptr);
+    auto pSurface = Surface::CreateSurfaceAsProducer(producer);
+    ASSERT_NE(pSurface, nullptr);
+    NativeWindow* window = new NativeWindow();
+    ASSERT_NE(window, nullptr);
+    window->surface = pSurface;
+    sptr<IRemoteObject> rsHandle = new OHOS::IPCObjectStub(u"gpu_service_rs_handle");
+    window->surface->SetUserData("delegate_connect_to_render",
+        std::to_string(reinterpret_cast<uint64_t>(rsHandle.GetRefPtr())));
+    window->surface->SetUserData("delegate_node_id", std::to_string(TEST_DELEGATE_NODE_ID));
+
+    // Create and register the SurfaceTransaction under TEST_DELEGATE_NODE_ID
+    auto* txn = SurfaceControlUtils::Transaction::CreateSurfaceTransaction(
+        reinterpret_cast<OHNativeWindow*>(window));
+    ASSERT_NE(txn, nullptr);
+    auto* txnImpl = reinterpret_cast<SurfaceTransaction*>(txn);
+    EXPECT_EQ(txnImpl->GetRosenWebId(), TEST_DELEGATE_NODE_ID);
+    EXPECT_EQ(txnImpl->GetRotationTransaction(), nullptr);
+
+    GpuServiceHost gpuServiceHost;
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(IGpuService::Message::TRANSFER_RS_TRANSACTION);
+    auto rsTransaction = std::make_shared<Rosen::RSTransaction>();
+    ASSERT_NE(rsTransaction, nullptr);
+    ASSERT_TRUE(data.WriteInterfaceToken(GpuServiceHost::GetDescriptor()));
+    ASSERT_TRUE(data.WriteUint64(TEST_DELEGATE_NODE_ID));
+    ASSERT_TRUE(data.WriteBool(true));
+    ASSERT_TRUE(data.WriteParcelable(rsTransaction.get()));
+
+    int result = gpuServiceHost.OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, ERR_NONE);
+    // The rotation transaction was stored in the bound SurfaceTransaction
+    EXPECT_NE(txnImpl->GetRotationTransaction(), nullptr);
+
+    SurfaceControlUtils::Transaction::Delete(txn);
+    delete window;
+    SurfaceControl::SetConnectToRenderObject(nullptr);
+}
+
+/**
+ * @tc.name: NWebAafwkAdapter_GpuServiceHost_OnRemoteRequest_005.
+ * @tc.desc: Test GpuServiceHost::OnRemoteRequest with TRANSFER_RS_TRANSACTION where
+ *           the parcel claims a transaction (flag=true) but the payload is missing:
+ *           unmarshalling fails and the request is rejected with ERR_INVALID_STATE.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(NWebAafwkAdapterTest, NWebAafwkAdapter_GpuServiceHost_OnRemoteRequest_005, TestSize.Level1)
+{
+    GpuServiceHost gpuServiceHost;
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option;
+    uint32_t code = static_cast<uint32_t>(IGpuService::Message::TRANSFER_RS_TRANSACTION);
+
+    // Valid token + rosenWebId + flag, but no marshalled RSTransaction follows
+    ASSERT_TRUE(data.WriteInterfaceToken(GpuServiceHost::GetDescriptor()));
+    ASSERT_TRUE(data.WriteUint64(TEST_DELEGATE_NODE_ID));
+    ASSERT_TRUE(data.WriteBool(true));
+    int result = gpuServiceHost.OnRemoteRequest(code, data, reply, option);
+    EXPECT_EQ(result, ERR_INVALID_STATE);
+}
+
+/**
+ * @tc.name: NWebAafwkAdapter_SurfaceControl_Destructor_GpuProcess_001.
+ * @tc.desc: Test destroying a root SurfaceControl created for the gpu process
+ *           (inProcess=false): both creation and removal of the container node are
+ *           forwarded to the browser host through AafwkBrowserClientAdapterImpl
+ *           (isAddNode=true on creation, isAddNode=false on destruction).
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(NWebAafwkAdapterTest, NWebAafwkAdapter_SurfaceControl_Destructor_GpuProcess_001, TestSize.Level1)
+{
+    sptr<MockIBrowser> mockBrowser = new MockIBrowser();
+    ASSERT_NE(mockBrowser, nullptr);
+    AafwkBrowserClientAdapterImpl::GetInstance().browserHost_ = mockBrowser;
+
+    auto& manager = OHOS::Rosen::RSUIContextManager::MutableInstance();
+    manager.isMultiInstanceOpen_ = true;
+    sptr<IRemoteObject> mockRemote = new OHOS::IPCObjectStub();
+    auto uiContext = manager.CreateRSUIContext(mockRemote);
+    ASSERT_NE(uiContext, nullptr);
+
+    constexpr uint64_t rosenWebId = 4321;
+    // Creation: the surface node is reported to the app side (isAddNode=true)
+    EXPECT_CALL(*mockBrowser, UpdateDelegateContainerNode(rosenWebId, _, true));
+    sptr<SurfaceControl> sc = SurfaceControl::CreateFromWindow(rosenWebId, "delegate_container", uiContext, false);
+    ASSERT_NE(sc, nullptr);
+    EXPECT_TRUE(sc->IsRootSurface());
+    EXPECT_FALSE(sc->IsInProcess());
+
+    // Destruction: the removal is forwarded with isAddNode=false
+    EXPECT_CALL(*mockBrowser, UpdateDelegateContainerNode(rosenWebId, _, false));
+    sc = nullptr;
+
+    AafwkBrowserClientAdapterImpl::GetInstance().browserHost_ = nullptr;
+    manager.isMultiInstanceOpen_ = false;
 }
 
 }
