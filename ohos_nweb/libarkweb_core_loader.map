@@ -1,0 +1,27 @@
+# Copyright (c) 2026 Huawei Device Co., Ltd.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Exported surface of libarkweb_core_loader.z.so (target libnweb).
+# Blacklist mode: everything default-visible is exported, and only the
+# symbols listed under local: are hidden. Anonymous version node (no version
+# number, to avoid .gnu.version/.gnu.version_d growth).
+# Hidden: 3 header-inline duplicates (HiviewDFX template vtables /
+# HiSysEvent domain constant).
+
+{
+  global: *;
+  local:
+    _ZTVN4OHOS9HiviewDFX7Encoded24SignedVarintEncodedParamIlLPv0EEE;
+    _ZTVNSt3__h20__shared_ptr_emplaceIN4OHOS9HiviewDFX7Encoded24SignedVarintEncodedParamIlLPv0EEENS_9allocatorIS6_EEEE;
+    _ZN4OHOS9HiviewDFX10HiSysEvent6Domain7WEBVIEWE;
+};

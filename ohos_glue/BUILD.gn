@@ -1308,6 +1308,7 @@ config("ohos_glue_config") {
 
 ohos_shared_library("ohos_base_glue_source") {
   output_name = "arkweb_glue_base"
+  version_script = "libarkweb_glue_base.map"
 
   branch_protector_ret = "pac_ret"
 
@@ -1336,6 +1337,7 @@ ohos_shared_library("ohos_base_glue_source") {
 
 ohos_shared_library("ohos_nweb_glue_source") {
   output_name = "arkweb_core_loader_glue"
+  version_script = "libarkweb_core_loader_glue.map"
 
   branch_protector_ret = "pac_ret"
 
