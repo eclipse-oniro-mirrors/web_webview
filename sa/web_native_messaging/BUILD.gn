@@ -123,6 +123,7 @@ ohos_shared_library("web_native_messaging_service") {
 
 ohos_shared_library("web_native_messaging_kit") {
   output_values = get_target_outputs(":web_native_messaging_service_interface")
+  version_script = "libweb_native_messaging_kit.map"
   sources = [
     "../web_native_messaging/client/web_native_messaging_client.cpp",
     "../web_native_messaging/client/web_native_messaging_load_callback.cpp",

@@ -1,0 +1,6 @@
+/* libweb_configs.z.so symbol includes all API of NWebConfigHelper,
+ * as all of these APIs are called by consumers. */
+{
+  global:
+    *;
+};

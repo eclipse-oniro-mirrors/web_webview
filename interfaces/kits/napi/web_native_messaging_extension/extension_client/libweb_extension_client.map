@@ -1,0 +1,15 @@
+{
+  global:
+    _ZN4OHOS4NWeb32WebNativeMessagingExtensionProxy11SendRequestEiRNS0_18WNMEConnectionInfoE;
+    _ZN4OHOS4NWeb32WebNativeMessagingExtensionProxy13ConnectNativeERNS0_18WNMEConnectionInfoE;
+    _ZN4OHOS4NWeb32WebNativeMessagingExtensionProxy16DisconnectNativeERNS0_18WNMEConnectionInfoE;
+    _ZN4OHOS4NWeb32WebNativeMessagingExtensionProxy9delegatorE;
+    _ZGVN4OHOS4NWeb32WebNativeMessagingExtensionProxy9delegatorE;
+    _ZTCN4OHOS4NWeb32WebNativeMessagingExtensionProxyE0_NS0_28IWebNativeMessagingExtensionE;
+    _ZTCN4OHOS4NWeb32WebNativeMessagingExtensionProxyE0_NS_12IRemoteProxyINS0_28IWebNativeMessagingExtensionEEE;
+    _ZTCN4OHOS4NWeb32WebNativeMessagingExtensionProxyE0_NS_13IRemoteBrokerE;
+    _ZTTN4OHOS4NWeb32WebNativeMessagingExtensionProxyE;
+    _ZTVN4OHOS4NWeb32WebNativeMessagingExtensionProxyE;
+  local:
+    *;
+};
