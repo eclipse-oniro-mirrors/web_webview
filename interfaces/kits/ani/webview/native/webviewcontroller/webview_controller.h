@@ -514,6 +514,8 @@ public:
 
     void TriggerStateChangeCallback(const std::string& type);
 
+    bool IsRegisterObjLive(const std::string& type, const ani_ref& handlerRef);
+
     void SetWebDetach(int32_t nwebId);
 
     void SetUserAgentMetadata(const std::string& userAgent, std::shared_ptr<NWebUserAgentMetadata> metaData);
