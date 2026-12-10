@@ -8121,6 +8121,7 @@ WEBVIEW_ANI_STATIC void SetZoomFactor(ani_env *env, ani_object object, ani_doubl
     auto* controller = reinterpret_cast<WebviewController *>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
+        WVLOG_E("SetZoomFactor: Init error. The WebviewController is null or not associated with a Web component.");
         return;
     }
     if (!std::isfinite(zoom_factor)) {
@@ -8147,6 +8148,7 @@ WEBVIEW_ANI_STATIC ani_double GetZoomFactor(ani_env *env, ani_object object)
     auto* controller = reinterpret_cast<WebviewController *>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
+        WVLOG_E("GetZoomFactor: Init error. The WebviewController is null or not associated with a Web component.");
         return result;
     }
     double zoomFactor = 1.0;
