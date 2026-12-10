@@ -10185,17 +10185,20 @@ napi_value NapiWebviewController::SetZoomFactor(napi_env env, napi_callback_info
 
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_ONE) {
+        WVLOG_E("SetZoomFactor: Parameter error. The number of params must be one.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one"));
         return result;
     }
     double zoomFactor = 0.0;
     if (!NapiParseUtils::ParseDouble(env, argv[0], zoomFactor)) {
+        WVLOG_E("SetZoomFactor: Parameter error. The type of 'zoomFactor' must be number.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "zoomFactor", "number"));
         return result;
     }
     if (!std::isfinite(zoomFactor)) {
+        WVLOG_E("SetZoomFactor: Parameter error. The value of 'zoomFactor' must be a finite number.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "zoomFactor", "number"));
         return result;
@@ -10205,6 +10208,7 @@ napi_value NapiWebviewController::SetZoomFactor(napi_env env, napi_callback_info
     napi_unwrap(env, thisVar, reinterpret_cast<void **>(&controller));
     if (!controller || !controller->IsInit()) {
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
+        WVLOG_E("SetZoomFactor: Init error. The WebviewController is null or not associated with a Web component.");
         return result;
     }
 
@@ -10231,6 +10235,7 @@ napi_value NapiWebviewController::GetZoomFactor(napi_env env, napi_callback_info
     napi_unwrap(env, thisVar, reinterpret_cast<void **>(&controller));
     if (!controller || !controller->IsInit()) {
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
+        WVLOG_E("GetZoomFactor: Init error. The WebviewController is null or not associated with a Web component.");
         return result;
     }
 
