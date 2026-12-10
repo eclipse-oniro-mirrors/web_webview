@@ -337,8 +337,9 @@ class WebNativeMessagingManager {
     // 查找或创建 IPC 连接
     sptr<ExtensionIpcConnection> LookUpOrNewIpcConnection(...);
 
-    // 清理 Ability 连接
-    void CleanAbilityConnection(AccessTokenID id, std::string& bundleName);
+    // 清理 Ability 连接（expected 标识连接归属，仅当 map 条目仍指向该对象时才删除）
+    void CleanAbilityConnection(AccessTokenID id, std::string& bundleName,
+        const sptr<ExtensionIpcConnection>& expected);
 
 private:
     // 事件处理器（用于异步处理）

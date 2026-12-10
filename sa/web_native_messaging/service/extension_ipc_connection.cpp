@@ -156,7 +156,7 @@ void ExtensionIpcConnection::HandleCallerDeath()
 
     auto spManager = wpManager_.lock();
     if (spManager != nullptr) {
-        spManager->CleanAbilityConnection(callerTokenId_, targetBundleName_);
+        spManager->CleanAbilityConnection(callerTokenId_, targetBundleName_, sp);
     }
 }
 
@@ -212,9 +212,10 @@ void ExtensionIpcConnection::OnAbilityDisconnectDone(const AppExecFwk::ElementNa
         PostRequestOnDisconnect(request);
     }
 
+    auto sp = wpThis_.promote();
     auto spManager = wpManager_.lock();
-    if (spManager != nullptr) {
-        spManager->CleanAbilityConnection(callerTokenId_, targetBundleName_);
+    if (spManager != nullptr && sp != nullptr) {
+        spManager->CleanAbilityConnection(callerTokenId_, targetBundleName_, sp);
     }
 }
 

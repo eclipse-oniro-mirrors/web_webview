@@ -57,7 +57,7 @@ using namespace OHOS::AAFwk;
 #define MAX_REQUEST_SIZE (10000)
 
 int g_callingUid = 0;
-int g_callingTkid = 0;
+OHOS::Security::AccessToken::AccessTokenID g_callingTkid = 0;
 int g_callingPid = 0;
 
 namespace OHOS {
@@ -169,11 +169,11 @@ HWTEST_F(WebNativeMessagingManagerTest, LookUpOrNewIpcConnection, testing::ext::
     std::string abilityName = "ability";
     sptr<IRemoteObject> token = new IRemoteObjectMocker();
 
-    manager_->NewIpcConnection(tkid, bundleName, abilityName, token, -1);
+    manager_->NewIpcConnection({tkid, bundleName, abilityName, token, -1});
     std::string bundleName2 = "abc2";
-    manager_->LookUpOrNewIpcConnection(tkid, bundleName, abilityName, token, -1);
+    manager_->LookUpOrNewIpcConnection({tkid, bundleName, abilityName, token, -1});
     EXPECT_TRUE(1);
-    manager_->LookUpOrNewIpcConnection(tkid, bundleName2, abilityName, token, -1);
+    manager_->LookUpOrNewIpcConnection({tkid, bundleName2, abilityName, token, -1});
     EXPECT_TRUE(1);
 }
 
@@ -382,7 +382,7 @@ HWTEST_F(WebNativeMessagingManagerTest, DisconnectWebNativeMessagingExtension, t
     tt.bundleName = bundleName;
     MockAccesstokenKit::MockGetHapTokenInfo(tt);
 
-    manager_->NewIpcConnectionUnlock(g_callingTkid, bundleName, abilityName, token, -1);
+    manager_->NewIpcConnectionUnlock({g_callingTkid, bundleName, abilityName, token, -1});
     sptr<ExtensionIpcConnection> ipcConnect =
         new (std::nothrow) ExtensionIpcConnection(g_callingTkid, bundleName, abilityName,
         token, manager_->serviceHandler_);
@@ -438,7 +438,7 @@ HWTEST_F(WebNativeMessagingManagerTest, StartAbility, testing::ext::TestSize.Lev
 
     AAFwk::StartOptions startOptions;
     MockAccesstokenKit::MockAccessTokenKitRet(-1);
-    manager_->NewIpcConnectionUnlock(tkid, bundleName, abilityName, token, -1);
+    manager_->NewIpcConnectionUnlock({tkid, bundleName, abilityName, token, -1});
 
     manager_->StartAbility(token, want, startOptions, errorNum);
     EXPECT_TRUE(errorNum == ConnectNativeRet::PERMISSION_CHECK_ERROR);
@@ -631,29 +631,37 @@ HWTEST_F(WebNativeMessagingManagerTest, CreateNativeRequest002, testing::ext::Te
 }
 
 /**
- * @tc.name: DeleteIpcConnect
- * @tc.desc: DeleteIpcConnect()
+ * @tc.name: DeleteIpcConnectIfMatchUnlock
+ * @tc.desc: DeleteIpcConnectIfMatchUnlock()
  * @tc.type: Func
  * @tc.require:
  */
-HWTEST_F(WebNativeMessagingManagerTest, DeleteIpcConnect, testing::ext::TestSize.Level0)
+HWTEST_F(WebNativeMessagingManagerTest, DeleteIpcConnectIfMatchUnlock, testing::ext::TestSize.Level0)
 {
     Security::AccessToken::AccessTokenID tkid = 0x123;
     std::string bundleName = "test_bundle";
     std::string abilityName = "ability";
     sptr<IRemoteObject> token = new IRemoteObjectMocker();
 
-    manager_->DeleteIpcConnect(tkid, bundleName);
-    EXPECT_TRUE(manager_->AbilityConnectMap_.empty());
+    // delete on empty map
+    EXPECT_FALSE(manager_->DeleteIpcConnectIfMatchUnlock(tkid, bundleName, nullptr));
 
-    manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnection({tkid, bundleName, abilityName, token, 1});
+    ASSERT_NE(ipcConnect, nullptr);
     EXPECT_FALSE(manager_->AbilityConnectMap_.empty());
 
-    manager_->DeleteIpcConnect(tkid, bundleName);
-    EXPECT_TRUE(manager_->AbilityConnectMap_.empty());
+    // mismatched object: entry is kept
+    sptr<ExtensionIpcConnection> mismatch =
+        new ExtensionIpcConnection(tkid, bundleName, abilityName, token, nullptr);
+    EXPECT_FALSE(manager_->DeleteIpcConnectIfMatchUnlock(tkid, bundleName, mismatch));
+    EXPECT_EQ(manager_->LookUpIpcConnection(tkid, bundleName), ipcConnect);
 
-    manager_->DeleteIpcConnect(tkid, bundleName);
-    EXPECT_TRUE(manager_->AbilityConnectMap_.empty());
+    // matched object: entry removed
+    EXPECT_TRUE(manager_->DeleteIpcConnectIfMatchUnlock(tkid, bundleName, ipcConnect));
+    EXPECT_EQ(manager_->LookUpIpcConnection(tkid, bundleName), nullptr);
+
+    // delete again: entry absent
+    EXPECT_FALSE(manager_->DeleteIpcConnectIfMatchUnlock(tkid, bundleName, ipcConnect));
 }
 
 /**
@@ -671,10 +679,10 @@ HWTEST_F(WebNativeMessagingManagerTest, IsIpcConnectExist, testing::ext::TestSiz
 
     EXPECT_FALSE(manager_->IsIpcConnectExist());
 
-    manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnection({tkid, bundleName, abilityName, token, 1});
     EXPECT_TRUE(manager_->IsIpcConnectExist());
 
-    manager_->DeleteIpcConnect(tkid, bundleName);
+    manager_->CleanAbilityConnection(tkid, bundleName, ipcConnect);
     EXPECT_FALSE(manager_->IsIpcConnectExist());
 }
 
@@ -692,13 +700,18 @@ HWTEST_F(WebNativeMessagingManagerTest, CleanAbilityConnection, testing::ext::Te
     sptr<IRemoteObject> token = new IRemoteObjectMocker();
 
     manager_->Init();
-    manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnection({tkid, bundleName, abilityName, token, 1});
 
-    manager_->CleanAbilityConnection(tkid, bundleName);
+    manager_->CleanAbilityConnection(tkid, bundleName, ipcConnect);
     EXPECT_FALSE(manager_->IsIpcConnectExist());
 
-    manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
-    manager_->CleanAbilityConnection(tkid, bundleName);
+    auto ipcConnect2 = manager_->NewIpcConnection({tkid, bundleName, abilityName, token, 1});
+    // mismatched expected object must not delete the new entry
+    manager_->CleanAbilityConnection(tkid, bundleName, ipcConnect);
+    EXPECT_TRUE(manager_->IsIpcConnectExist());
+    EXPECT_EQ(manager_->LookUpIpcConnection(tkid, bundleName), ipcConnect2);
+
+    manager_->CleanAbilityConnection(tkid, bundleName, ipcConnect2);
     EXPECT_FALSE(manager_->IsIpcConnectExist());
 }
 
@@ -721,7 +734,7 @@ HWTEST_F(WebNativeMessagingManagerTest, GetPidExtensionBundleName, testing::ext:
 
     EXPECT_FALSE(manager_->GetPidExtensionBundleName(100, result));
 
-    auto ipcConnect = manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnection({tkid, bundleName, abilityName, token, 1});
     int32_t testPid = 9999;
     ipcConnect->targetExtensionPid_ = testPid;
 
@@ -746,7 +759,7 @@ HWTEST_F(WebNativeMessagingManagerTest, NewIpcConnectionUnlock, testing::ext::Te
     sptr<IRemoteObject> token = new IRemoteObjectMocker();
     int32_t userId = 100;
 
-    auto ipcConnect = manager_->NewIpcConnectionUnlock(tkid, bundleName, abilityName, token, userId);
+    auto ipcConnect = manager_->NewIpcConnectionUnlock({tkid, bundleName, abilityName, token, userId});
     ASSERT_NE(ipcConnect, nullptr);
     EXPECT_EQ(ipcConnect->callerUserId_, userId);
 
@@ -768,7 +781,7 @@ HWTEST_F(WebNativeMessagingManagerTest, NewIpcConnection, testing::ext::TestSize
     sptr<IRemoteObject> token = new IRemoteObjectMocker();
     int32_t userId = 200;
 
-    auto ipcConnect = manager_->NewIpcConnection(tkid, bundleName, abilityName, token, userId);
+    auto ipcConnect = manager_->NewIpcConnection({tkid, bundleName, abilityName, token, userId});
     ASSERT_NE(ipcConnect, nullptr);
     EXPECT_EQ(ipcConnect->callerUserId_, userId);
 }
@@ -789,7 +802,7 @@ HWTEST_F(WebNativeMessagingManagerTest, LookUpIpcConnectionUnlock, testing::ext:
     auto result = manager_->LookUpIpcConnectionUnlock(tkid, bundleName);
     EXPECT_EQ(result, nullptr);
 
-    auto ipcConnect = manager_->NewIpcConnectionUnlock(tkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnectionUnlock({tkid, bundleName, abilityName, token, 1});
     auto found = manager_->LookUpIpcConnectionUnlock(tkid, bundleName);
     EXPECT_EQ(found, ipcConnect);
 
@@ -814,7 +827,7 @@ HWTEST_F(WebNativeMessagingManagerTest, LookUpIpcConnection, testing::ext::TestS
     auto result = manager_->LookUpIpcConnection(tkid, bundleName);
     EXPECT_EQ(result, nullptr);
 
-    auto ipcConnect = manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnection({tkid, bundleName, abilityName, token, 1});
     auto found = manager_->LookUpIpcConnection(tkid, bundleName);
     EXPECT_EQ(found, ipcConnect);
 
@@ -836,11 +849,11 @@ HWTEST_F(WebNativeMessagingManagerTest, ExitSaProcess, testing::ext::TestSize.Le
     std::string abilityName = "ability5";
     sptr<IRemoteObject> token = new IRemoteObjectMocker();
 
-    manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnection({tkid, bundleName, abilityName, token, 1});
     manager_->ExitSaProcess();
     EXPECT_TRUE(manager_->IsIpcConnectExist());
 
-    manager_->DeleteIpcConnect(tkid, bundleName);
+    manager_->CleanAbilityConnection(tkid, bundleName, ipcConnect);
     manager_->ExitSaProcess();
 }
 
@@ -971,7 +984,7 @@ HWTEST_F(WebNativeMessagingManagerTest, DisconnectWebNativeMessagingExtension002
     sptr<IRemoteObject> token = new IRemoteObjectMocker();
 
     manager_->Init();
-    auto ipcConnect = manager_->NewIpcConnection(g_callingTkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnection({g_callingTkid, bundleName, abilityName, token, 1});
     ipcConnect->pendingRequests_.clear();
     ipcConnect->pendingRequests_.emplace_back(aa);
 
@@ -1033,7 +1046,7 @@ HWTEST_F(WebNativeMessagingManagerTest, StopNativeConnectionFromExtension002, te
     sptr<IRemoteObject> token = new IRemoteObjectMocker();
 
     manager_->Init();
-    auto ipcConnect = manager_->NewIpcConnection(g_callingTkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnection({g_callingTkid, bundleName, abilityName, token, 1});
     ipcConnect->pendingRequests_.clear();
     ipcConnect->pendingRequests_.emplace_back(aa);
 
@@ -1060,10 +1073,10 @@ HWTEST_F(WebNativeMessagingManagerTest, LookUpOrNewIpcConnection002, testing::ex
     std::string bundleName = "test_bundle_lookup";
     std::string abilityName = "ability";
     sptr<IRemoteObject> token = new IRemoteObjectMocker();
-    auto ipcConnect1 = manager_->NewIpcConnection(tkid, bundleName, abilityName, token, 1);
+    auto ipcConnect1 = manager_->NewIpcConnection({tkid, bundleName, abilityName, token, 1});
     ASSERT_NE(ipcConnect1, nullptr);
 
-    auto ipcConnect2 = manager_->LookUpOrNewIpcConnection(tkid, bundleName, abilityName, token, 1);
+    auto ipcConnect2 = manager_->LookUpOrNewIpcConnection({tkid, bundleName, abilityName, token, 1});
     EXPECT_EQ(ipcConnect1, ipcConnect2);
 }
 
@@ -1089,7 +1102,7 @@ HWTEST_F(WebNativeMessagingManagerTest, StartAbilityForResult_001, testing::ext:
 
     MockAccesstokenKit::MockAccessTokenKitRet(PermissionState::PERMISSION_GRANTED);
     manager_->Init();
-    auto ipcConnect = manager_->NewIpcConnection(g_callingTkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnection({g_callingTkid, bundleName, abilityName, token, 1});
     ASSERT_NE(ipcConnect, nullptr);
 
     ipcConnect->targetExtensionPid_ = g_callingPid;
@@ -1147,7 +1160,7 @@ HWTEST_F(WebNativeMessagingManagerTest, StartAbilityForResult_003, testing::ext:
 
     MockAccesstokenKit::MockAccessTokenKitRet(PermissionState::PERMISSION_GRANTED);
     manager_->Init();
-    auto ipcConnect = manager_->NewIpcConnection(g_callingTkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnection({g_callingTkid, bundleName, abilityName, token, 1});
     ASSERT_NE(ipcConnect, nullptr);
 
     ipcConnect->targetExtensionPid_ = g_callingPid;
@@ -1208,7 +1221,7 @@ HWTEST_F(WebNativeMessagingManagerTest, StartAbilityForResult_005, testing::ext:
 
     MockAccesstokenKit::MockAccessTokenKitRet(PermissionState::PERMISSION_GRANTED);
     manager_->Init();
-    auto ipcConnect = manager_->NewIpcConnection(g_callingTkid, bundleName, abilityName, token, 1);
+    auto ipcConnect = manager_->NewIpcConnection({g_callingTkid, bundleName, abilityName, token, 1});
     ASSERT_NE(ipcConnect, nullptr);
 
     ipcConnect->targetExtensionPid_ = g_callingPid;
