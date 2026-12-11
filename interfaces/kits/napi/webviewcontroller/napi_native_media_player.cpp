@@ -745,6 +745,11 @@ napi_value NapiNativeMediaPlayerHandler::HandleVideoSizeChanged(napi_env env, na
     return nullptr;
 }
 
+// NOTE: the caller must already hold one reference on handler (taken via
+// NapiNativeMediaPlayerHandlerImpl::IncRefCountIfValid before calling this function).
+// That reference is transferred to the napi_wrap'd JS object and released by the
+// finalize callback below. If JS object creation fails, the caller must release the
+// reference itself via NapiNativeMediaPlayerHandlerImpl::Release().
 static napi_value CreateNativeMediaPlayerHandler(napi_env env, NapiNativeMediaPlayerHandlerImpl* handler)
 {
     WVLOG_I("CreateNativeMedisPlayerHandler enter");
@@ -755,16 +760,6 @@ static napi_value CreateNativeMediaPlayerHandler(napi_env env, NapiNativeMediaPl
         WVLOG_E("native media player handler is null");
         return nullptr;
     }
-
-    NAPI_CALL(env, napi_wrap(env, jsValue, handler,
-        [](napi_env env, void *data, void *hint) {
-            NapiNativeMediaPlayerHandlerImpl *handlerImpl = static_cast<NapiNativeMediaPlayerHandlerImpl *>(data);
-            if (handlerImpl  && handlerImpl->DecRefCount() <= 0) {
-                delete handlerImpl;
-            }
-        },
-        nullptr, nullptr));
-    handler->IncRefCount();
 
     napi_property_descriptor properties[] = {
         DECLARE_NAPI_FUNCTION("handleStatusChanged", NapiNativeMediaPlayerHandler::HandleStatusChanged),
@@ -786,6 +781,14 @@ static napi_value CreateNativeMediaPlayerHandler(napi_env env, NapiNativeMediaPl
     };
 
     NAPI_CALL(env, napi_define_properties(env, jsValue, sizeof(properties) / sizeof(properties[0]), properties));
+    // Wrap only after the JS object is fully built; on any earlier failure no finalize
+    // callback is attached and the caller keeps responsibility to release the reference.
+    NAPI_CALL(env, napi_wrap(env, jsValue, handler,
+        [](napi_env env, void *data, void *hint) {
+            NapiNativeMediaPlayerHandlerImpl *handler = static_cast<NapiNativeMediaPlayerHandlerImpl *>(data);
+            NapiNativeMediaPlayerHandlerImpl::Release(handler);
+        },
+        nullptr, nullptr));
     return jsValue;
 }
 
@@ -808,11 +811,19 @@ napi_value MediaPlayerTransfer::CreateNativeMediaPlayerHandlerTransfer(napi_env 
         return result;
     }
 
-    NapiNativeMediaPlayerHandlerImpl* handler =  reinterpret_cast<NapiNativeMediaPlayerHandlerImpl*>(addr);
+    NapiNativeMediaPlayerHandlerImpl* handler = NapiNativeMediaPlayerHandlerImpl::IncRefCountIfValid(addr);
+    if (handler == nullptr) {
+        WVLOG_E("[CreateNativeMediaPlayerHandlerTransfer] handler addr %{public}016llx is invalid",
+            static_cast<unsigned long long>(addr));
+        return result;
+    }
     napi_value jsValue = CreateNativeMediaPlayerHandler(env, handler);
     if (jsValue) {
         return jsValue;
     }
+    // JS wrapper creation failed: drop the reference taken by IncRefCountIfValid to
+    // avoid leaking the handler.
+    NapiNativeMediaPlayerHandlerImpl::Release(handler);
     return result;
 }
 } // namespace OHOS::NWeb

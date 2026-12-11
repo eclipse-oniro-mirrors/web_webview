@@ -25,7 +25,20 @@ namespace OHOS::NWeb {
 class NapiNativeMediaPlayerHandlerImpl : public TransferReferencedCount {
 public:
     NapiNativeMediaPlayerHandlerImpl(int32_t nwebId, std::shared_ptr<NWebNativeMediaPlayerHandler> handler);
-    ~NapiNativeMediaPlayerHandlerImpl() = default;
+    ~NapiNativeMediaPlayerHandlerImpl();
+
+    // Validate that addr points to a live handler created by the engine and increment its
+    // reference count atomically. The membership check and the increment are serialized with
+    // Release() on the same registry mutex, so the returned pointer is guaranteed to stay
+    // alive until the caller drops the reference via Release().
+    // Returns nullptr if addr is not a registered live handler.
+    static NapiNativeMediaPlayerHandlerImpl* IncRefCountIfValid(int64_t addr);
+
+    // Drop one reference previously taken by IncRefCountIfValid()/IncRefCount().
+    // Decrements the count and destroys the handler when it reaches zero. Must be used
+    // instead of a bare "DecRefCount() <= 0 then delete" sequence so that destruction is
+    // serialized with IncRefCountIfValid() and cannot race with a concurrent validation.
+    static void Release(NapiNativeMediaPlayerHandlerImpl* handler);
 
     void HandleStatusChanged(PlaybackStatus status);
 

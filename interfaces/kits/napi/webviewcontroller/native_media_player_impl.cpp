@@ -400,10 +400,7 @@ void NWebCreateNativeMediaPlayerCallbackImpl::ConstructHandler(
         [](napi_env /*env*/, void* data, void* /*hint*/) {
             WVLOG_I("NapiNativeMediaPlayerHandlerImpl start release.");
             NapiNativeMediaPlayerHandlerImpl* napiHandler = static_cast<NapiNativeMediaPlayerHandlerImpl*>(data);
-            if (napiHandler && napiHandler->DecRefCount() <= 0) {
-                delete napiHandler;
-                napiHandler = nullptr;
-            }
+            NapiNativeMediaPlayerHandlerImpl::Release(napiHandler);
         },
         nullptr, nullptr);
     if (status != napi_ok) {
