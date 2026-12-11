@@ -589,10 +589,7 @@ static void Clean(ani_env *env, ani_object object)
     } else if (clsName == "NativeMediaPlayerHandlerinner") {
         NapiNativeMediaPlayerHandlerImpl *napiNativeMediaPlayerHandlerImpl
             = reinterpret_cast<NapiNativeMediaPlayerHandlerImpl *>(ptr);
-        if (napiNativeMediaPlayerHandlerImpl &&
-            napiNativeMediaPlayerHandlerImpl->DecRefCount() <= 0) {
-            delete napiNativeMediaPlayerHandlerImpl;
-        }
+        NapiNativeMediaPlayerHandlerImpl::Release(napiNativeMediaPlayerHandlerImpl);
     } else if (clsName == "ProxyConfig") {
         delete reinterpret_cast<ProxyConfig *>(ptr);
     } else if (clsName == "UserAgentMetadata") {

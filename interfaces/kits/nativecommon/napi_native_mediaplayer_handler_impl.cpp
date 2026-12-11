@@ -16,12 +16,70 @@
 #include "napi_native_mediaplayer_handler_impl.h"
 #include "nweb_log.h"
 
+#include <mutex>
+#include <set>
+
 namespace OHOS::NWeb {
+
+namespace {
+std::mutex g_mediaPlayerHandlerMutex;
+std::set<NapiNativeMediaPlayerHandlerImpl*>& GetMediaPlayerHandlerRegistry()
+{
+    static std::set<NapiNativeMediaPlayerHandlerImpl*> registry;
+    return registry;
+}
+} // namespace
 
 NapiNativeMediaPlayerHandlerImpl::NapiNativeMediaPlayerHandlerImpl(
     int32_t nwebId, std::shared_ptr<NWebNativeMediaPlayerHandler> handler)
     : nwebId_(nwebId), handler_(handler)
-{}
+{
+    std::lock_guard<std::mutex> lock(g_mediaPlayerHandlerMutex);
+    GetMediaPlayerHandlerRegistry().insert(this);
+}
+
+NapiNativeMediaPlayerHandlerImpl::~NapiNativeMediaPlayerHandlerImpl()
+{
+    std::lock_guard<std::mutex> lock(g_mediaPlayerHandlerMutex);
+    GetMediaPlayerHandlerRegistry().erase(this);
+}
+
+NapiNativeMediaPlayerHandlerImpl* NapiNativeMediaPlayerHandlerImpl::IncRefCountIfValid(int64_t addr)
+{
+    NapiNativeMediaPlayerHandlerImpl* handler =
+        reinterpret_cast<NapiNativeMediaPlayerHandlerImpl*>(addr);
+    if (handler == nullptr) {
+        return nullptr;
+    }
+    std::lock_guard<std::mutex> lock(g_mediaPlayerHandlerMutex);
+    if (GetMediaPlayerHandlerRegistry().find(handler) == GetMediaPlayerHandlerRegistry().end()) {
+        WVLOG_E("native media player handler %{public}016llx is not a valid live handler",
+            static_cast<unsigned long long>(addr));
+        return nullptr;
+    }
+    handler->IncRefCount();
+    return handler;
+}
+
+void NapiNativeMediaPlayerHandlerImpl::Release(NapiNativeMediaPlayerHandlerImpl* handler)
+{
+    if (handler == nullptr) {
+        return;
+    }
+    bool needDelete = false;
+    {
+        std::lock_guard<std::mutex> lock(g_mediaPlayerHandlerMutex);
+        // DecRefCount/destruction is serialized here against IncRefCountIfValid(), so a
+        // handler that just passed validation cannot be destroyed concurrently.
+        needDelete = handler->DecRefCount() <= 0;
+        if (needDelete) {
+            GetMediaPlayerHandlerRegistry().erase(handler);
+        }
+    }
+    if (needDelete) {
+        delete handler;
+    }
+}
 
 void NapiNativeMediaPlayerHandlerImpl::HandleStatusChanged(PlaybackStatus status)
 {

@@ -173,4 +173,35 @@ HWTEST_F(NapiNativeMediaPlayerHandlerImplTest, HandleMethods_HandlerNull_NotCras
     EXPECT_NO_THROW(impl.HandleError(MediaError::NETWORK_ERROR, "err"));
     EXPECT_NO_THROW(impl.HandleVideoSizeChanged(0, 0));
 }
+
+HWTEST_F(NapiNativeMediaPlayerHandlerImplTest, IncRefCountIfValid_LiveInstance_ReturnsPtrAndIncrements, TestSize.Level1)
+{
+    int32_t refCountBefore = impl_->RefCount();
+    auto* result = NapiNativeMediaPlayerHandlerImpl::IncRefCountIfValid(
+        reinterpret_cast<int64_t>(impl_.get()));
+    EXPECT_NE(result, nullptr);
+    EXPECT_EQ(result, impl_.get());
+    EXPECT_EQ(impl_->RefCount(), refCountBefore + 1);
+}
+
+HWTEST_F(NapiNativeMediaPlayerHandlerImplTest, IncRefCountIfValid_ZeroAddr_ReturnsNullptr, TestSize.Level1)
+{
+    auto* result = NapiNativeMediaPlayerHandlerImpl::IncRefCountIfValid(0);
+    EXPECT_EQ(result, nullptr);
+}
+
+HWTEST_F(NapiNativeMediaPlayerHandlerImplTest, IncRefCountIfValid_InvalidAddr_ReturnsNullptr, TestSize.Level1)
+{
+    auto* result = NapiNativeMediaPlayerHandlerImpl::IncRefCountIfValid(0x41414141);
+    EXPECT_EQ(result, nullptr);
+}
+
+HWTEST_F(NapiNativeMediaPlayerHandlerImplTest, IncRefCountIfValid_DestroyedInstance_ReturnsNullptr, TestSize.Level1)
+{
+    auto* instance = new NapiNativeMediaPlayerHandlerImpl(NWEB_ID, mockHandler_);
+    int64_t addr = reinterpret_cast<int64_t>(instance);
+    delete instance;
+    auto* result = NapiNativeMediaPlayerHandlerImpl::IncRefCountIfValid(addr);
+    EXPECT_EQ(result, nullptr);
+}
 } // namespace
