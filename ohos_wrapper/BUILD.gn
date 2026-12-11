@@ -15,6 +15,7 @@ import("//build/ohos.gni")
 import("../config.gni")
 
 ohos_shared_library("nweb_ohos_wrapper") {
+  version_script = "libnweb_ohos_wrapper.map"
   if (target_cpu == "arm64") {
     branch_protector_ret = "pac_ret"
   }

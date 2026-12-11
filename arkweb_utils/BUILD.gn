@@ -16,6 +16,7 @@ import("../config.gni")
 
 ohos_shared_library("libarkweb_utils") {
   output_name = "arkweb_utils"
+  version_script = "libarkweb_utils.map"
   if (target_cpu == "arm64") {
     branch_protector_ret = "pac_ret"
   }
