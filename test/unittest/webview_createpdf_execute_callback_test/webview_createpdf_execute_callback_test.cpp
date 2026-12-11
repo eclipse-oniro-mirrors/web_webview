@@ -57,7 +57,7 @@ int g_defineClassCount = 0;
 int g_setNamedPropertyCount = 0;
 int g_sendEventCount = 0;
 napi_event_priority g_sendEventPriority = napi_eprio_immediate;
-const char* g_sendEventName = nullptr;
+const char* SEND_EVENT_NAME = nullptr;
 napi_event_barrier_option g_sendEventBarrierOption = napi_barrier_none;
 int g_callFunctionCount = 0;
 size_t g_callFunctionArgc = 0;
@@ -84,7 +84,7 @@ void ResetNapiMockState()
     g_setNamedPropertyCount = 0;
     g_sendEventCount = 0;
     g_sendEventPriority = napi_eprio_immediate;
-    g_sendEventName = nullptr;
+    SEND_EVENT_NAME = nullptr;
     g_sendEventBarrierOption = napi_barrier_none;
     g_callFunctionCount = 0;
     g_callFunctionArgc = 0;
@@ -162,7 +162,7 @@ napi_status napi_send_event(napi_env env, const std::function<void()>& cb, napi_
     g_sendEventCount++;
     g_capturedTask = cb;
     g_sendEventPriority = priority;
-    g_sendEventName = name;
+    SEND_EVENT_NAME = name;
     g_sendEventBarrierOption = option;
     return napi_ok;
 }
@@ -414,8 +414,8 @@ HWTEST_F(WebviewCreatePDFExecuteCallbackTest, OnReceiveValue_001, TestSize.Level
     EXPECT_EQ(g_sendEventCount, 1);
     // 4 参调用经声明默认参数补全：priority=immediate、name 透传、option=barrier_none
     EXPECT_EQ(g_sendEventPriority, napi_eprio_immediate);
-    ASSERT_NE(g_sendEventName, nullptr);
-    EXPECT_STREQ(g_sendEventName, "WebviewCreatePDF_napi");
+    ASSERT_NE(SEND_EVENT_NAME, nullptr);
+    EXPECT_STREQ(SEND_EVENT_NAME, "WebviewCreatePDF_napi");
     EXPECT_EQ(g_sendEventBarrierOption, napi_barrier_none);
     RunCapturedTask();
     EXPECT_EQ(g_callFunctionCount, 1);
