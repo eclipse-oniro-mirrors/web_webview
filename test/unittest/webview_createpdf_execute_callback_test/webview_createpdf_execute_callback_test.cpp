@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <cstdint>
 #include <functional>
 #include <gtest/gtest.h>
 
@@ -26,6 +27,7 @@
 // 以及匿名命名空间中的 NapiRefGuard 可被单测直调；STL 与 SDK 头已在宏外先行解析
 // （include guard 短路重复引入），生产文件保持零改动。宏名 private 与命名规则
 // G.NAM.03-CPP 冲突，故该行以 NOLINT 豁免。
+// NOLINTNEXTLINE
 #define private public // NOLINT(readability-identifier-naming)
 #include "webview_createpdf_execute_callback.cpp"
 #undef private
@@ -55,7 +57,7 @@ int g_defineClassCount = 0;
 int g_setNamedPropertyCount = 0;
 int g_sendEventCount = 0;
 napi_event_priority g_sendEventPriority = napi_eprio_immediate;
-const char* SEND_EVENT_NAME = nullptr;
+const char* g_sendEventName = nullptr;
 napi_event_barrier_option g_sendEventBarrierOption = napi_barrier_none;
 int g_callFunctionCount = 0;
 size_t g_callFunctionArgc = 0;
@@ -69,6 +71,7 @@ napi_status g_getRefValueStatus = napi_ok;
 napi_status g_newInstanceStatus = napi_ok;
 napi_status g_wrapStatus = napi_ok;
 
+// NOLINTNEXTLINE
 std::function<void()> g_capturedTask;
 
 void ResetNapiMockState()
@@ -81,7 +84,7 @@ void ResetNapiMockState()
     g_setNamedPropertyCount = 0;
     g_sendEventCount = 0;
     g_sendEventPriority = napi_eprio_immediate;
-    SEND_EVENT_NAME = nullptr;
+    g_sendEventName = nullptr;
     g_sendEventBarrierOption = napi_barrier_none;
     g_callFunctionCount = 0;
     g_callFunctionArgc = 0;
@@ -113,8 +116,8 @@ void FlushWrapFinalizer()
 // 仅覆盖被测路径（PR 5468/5476 修复链路）实际调用的 napi 接口；签名与 SDK 头声明逐参一致
 // （声明先行，定义继承其链接属性）。napi_send_event 在 napi/native_node_api.h 中声明为 5 参
 // 且 name/option 带默认值，桩定义不可重复默认值（否则重定义编译错误）。
-// NOLINT
 
+// NOLINTNEXTLINE
 napi_status napi_delete_reference(napi_env env, napi_ref ref)
 {
     g_deleteRefCount++;
@@ -122,7 +125,8 @@ napi_status napi_delete_reference(napi_env env, napi_ref ref)
     return napi_ok;
 }
 
-napi_status napi_create_reference(napi_env env, napi_value value, uint32_t initial_refcount, napi_ref* result)
+// NOLINTNEXTLINE
+napi_status napi_create_reference(napi_env env, napi_value value, uint32_t initialRefcount, napi_ref* result)
 {
     g_createRefCount++;
     g_lastCreatedRef = reinterpret_cast<napi_ref>(MOCK_CREATED_REF_BASE + g_createRefCount);
@@ -132,8 +136,9 @@ napi_status napi_create_reference(napi_env env, napi_value value, uint32_t initi
     return napi_ok;
 }
 
-napi_status napi_define_class(napi_env env, const char* utf8name, size_t length, napi_callback constructor, void* data,
-    size_t property_count, const napi_property_descriptor* properties, napi_value* result)
+// NOLINTNEXTLINE
+napi_status napi_define_class(napi_env env, const char* utf8Name, size_t length, napi_callback constructor, void* data,
+    size_t propertyCount, const napi_property_descriptor* properties, napi_value* result)
 {
     g_defineClassCount++;
     if (result != nullptr) {
@@ -142,24 +147,27 @@ napi_status napi_define_class(napi_env env, const char* utf8name, size_t length,
     return napi_ok;
 }
 
-napi_status napi_set_named_property(napi_env env, napi_value object, const char* utf8name, napi_value value)
+// NOLINTNEXTLINE
+napi_status napi_set_named_property(napi_env env, napi_value object, const char* utf8Name, napi_value value)
 {
     g_setNamedPropertyCount++;
     return napi_ok;
 }
 
 // 捕获派发到 JS 线程的任务，由测试主动执行一次以覆盖回调链路（生产语义：引擎在 JS 线程执行 cb）
+// NOLINTNEXTLINE
 napi_status napi_send_event(napi_env env, const std::function<void()>& cb, napi_event_priority priority,
     const char* name, napi_event_barrier_option option)
 {
     g_sendEventCount++;
     g_capturedTask = cb;
     g_sendEventPriority = priority;
-    SEND_EVENT_NAME = name;
+    g_sendEventName = name;
     g_sendEventBarrierOption = option;
     return napi_ok;
 }
 
+// NOLINTNEXTLINE
 napi_status napi_get_reference_value(napi_env env, napi_ref ref, napi_value* result)
 {
     if (result != nullptr) {
@@ -168,6 +176,7 @@ napi_status napi_get_reference_value(napi_env env, napi_ref ref, napi_value* res
     return g_getRefValueStatus;
 }
 
+// NOLINTNEXTLINE
 napi_status napi_new_instance(
     napi_env env, napi_value constructor, size_t argc, const napi_value* argv, napi_value* result)
 {
@@ -177,18 +186,20 @@ napi_status napi_new_instance(
     return g_newInstanceStatus;
 }
 
-napi_status napi_wrap(napi_env env, napi_value js_object, void* native_object, napi_finalize finalize_cb,
-    void* finalize_hint, void* result)
+// NOLINTNEXTLINE
+napi_status napi_wrap(napi_env env, napi_value jsObject, void* nativeObject, napi_finalize finalizeCb,
+    void* finalizeHint, napi_ref* result)
 {
     g_wrapCount++;
     if (g_wrapStatus != napi_ok) {
         return g_wrapStatus;
     }
-    g_wrapFinalizeCb = finalize_cb;
-    g_wrapNativeObject = native_object;
+    g_wrapFinalizeCb = finalizeCb;
+    g_wrapNativeObject = nativeObject;
     return napi_ok;
 }
 
+// NOLINTNEXTLINE
 napi_status napi_get_null(napi_env env, napi_value* result)
 {
     if (result != nullptr) {
@@ -197,6 +208,7 @@ napi_status napi_get_null(napi_env env, napi_value* result)
     return napi_ok;
 }
 
+// NOLINTNEXTLINE
 napi_status napi_get_undefined(napi_env env, napi_value* result)
 {
     if (result != nullptr) {
@@ -205,6 +217,7 @@ napi_status napi_get_undefined(napi_env env, napi_value* result)
     return napi_ok;
 }
 
+// NOLINTNEXTLINE
 napi_status napi_call_function(
     napi_env env, napi_value recv, napi_value func, size_t argc, const napi_value* argv, napi_value* result)
 {
@@ -216,12 +229,14 @@ napi_status napi_call_function(
     return napi_ok;
 }
 
+// NOLINTNEXTLINE
 napi_status napi_reject_deferred(napi_env env, napi_deferred deferred, napi_value reason)
 {
     g_rejectCalled = true;
     return napi_ok;
 }
 
+// NOLINTNEXTLINE
 napi_status napi_resolve_deferred(napi_env env, napi_deferred deferred, napi_value resolution)
 {
     g_resolveCalled = true;
@@ -229,6 +244,7 @@ napi_status napi_resolve_deferred(napi_env env, napi_deferred deferred, napi_val
 }
 
 // 保险桩：覆盖 NAPI_CALL 宏失败路径可能触达的 last_error 查询（成功路径不调用）
+// NOLINTNEXTLINE
 napi_status napi_get_last_error_info(napi_env env, const napi_extended_error_info** result)
 {
     static napi_extended_error_info emptyInfo = { nullptr, 0, napi_ok };
@@ -238,6 +254,7 @@ napi_status napi_get_last_error_info(napi_env env, const napi_extended_error_inf
     return napi_ok;
 }
 
+// NOLINTNEXTLINE
 napi_status napi_is_exception_pending(napi_env env, bool* result)
 {
     if (result != nullptr) {
@@ -246,11 +263,13 @@ napi_status napi_is_exception_pending(napi_env env, bool* result)
     return napi_ok;
 }
 
+// NOLINTNEXTLINE
 napi_status napi_throw_error(napi_env env, const char* code, const char* msg)
 {
     return napi_ok;
 }
 
+// NOLINTNEXTLINE
 napi_status napi_create_object(napi_env env, napi_value* result)
 {
     if (result != nullptr) {
@@ -259,6 +278,7 @@ napi_status napi_create_object(napi_env env, napi_value* result)
     return napi_ok;
 }
 
+// NOLINTNEXTLINE
 napi_status napi_create_int32(napi_env env, int32_t value, napi_value* result)
 {
     if (result != nullptr) {
@@ -267,6 +287,7 @@ napi_status napi_create_int32(napi_env env, int32_t value, napi_value* result)
     return napi_ok;
 }
 
+// NOLINTNEXTLINE
 napi_status napi_create_string_utf8(napi_env env, const char* str, size_t length, napi_value* result)
 {
     if (result != nullptr) {
@@ -275,6 +296,7 @@ napi_status napi_create_string_utf8(napi_env env, const char* str, size_t length
     return napi_ok;
 }
 
+// NOLINTNEXTLINE
 napi_status napi_open_handle_scope(napi_env env, napi_handle_scope* result)
 {
     if (result != nullptr) {
@@ -283,6 +305,7 @@ napi_status napi_open_handle_scope(napi_env env, napi_handle_scope* result)
     return napi_ok;
 }
 
+// NOLINTNEXTLINE
 napi_status napi_close_handle_scope(napi_env env, napi_handle_scope scope)
 {
     return napi_ok;
@@ -391,8 +414,8 @@ HWTEST_F(WebviewCreatePDFExecuteCallbackTest, OnReceiveValue_001, TestSize.Level
     EXPECT_EQ(g_sendEventCount, 1);
     // 4 参调用经声明默认参数补全：priority=immediate、name 透传、option=barrier_none
     EXPECT_EQ(g_sendEventPriority, napi_eprio_immediate);
-    ASSERT_NE(SEND_EVENT_NAME, nullptr);
-    EXPECT_STREQ(SEND_EVENT_NAME, "WebviewCreatePDF_napi");
+    ASSERT_NE(g_sendEventName, nullptr);
+    EXPECT_STREQ(g_sendEventName, "WebviewCreatePDF_napi");
     EXPECT_EQ(g_sendEventBarrierOption, napi_barrier_none);
     RunCapturedTask();
     EXPECT_EQ(g_callFunctionCount, 1);
