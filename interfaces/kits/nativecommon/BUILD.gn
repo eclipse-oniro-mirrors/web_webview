@@ -57,6 +57,7 @@ ohos_shared_library("webview_common") {
     "../../native:ohweb",
     "../../../ohos_glue:ohos_base_glue_source",
   ]
+  version_script = "libwebview_common.map"
   use_exceptions = true
   external_deps = [
     "ability_base:extractortool",

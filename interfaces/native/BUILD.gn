@@ -76,6 +76,8 @@ ohos_shared_library("ohweb") {
     defines += [ "WEBVIEW_API_METRICS_ENABLE" ]
   }
 
+  version_script = "libohweb.map"
+
   relative_install_dir = "ndk"
   part_name = "webview"
   subsystem_name = "web"

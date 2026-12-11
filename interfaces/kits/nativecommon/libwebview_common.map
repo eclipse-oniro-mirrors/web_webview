@@ -1,0 +1,203 @@
+# Copyright (c) 2026 Huawei Device Co., Ltd.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Version script for libwebview_common.z.so: a whitelist only.
+#
+# The library implements the C++ classes declared in
+# interfaces/kits/nativecommon/*.h. Those headers are included by other shared
+# libraries of the same part (webview_napi, webview_ani, the web native
+# messaging extension libraries and libarkweb_glue_base), so the member
+# functions, the error message objects and the vtables below are the ABI those
+# libraries link against and must stay global. Everything else is hidden by
+# "local: *;", including the duplicate std:: RTTI/vtable emitted when this
+# library is compiled against the static libc++.
+#
+# Keep this list complete. The libraries listed above are built with
+# -Wl,-z,defs, so a symbol that lands in "local: *;" but is still needed by
+# their link fails the build with an undefined-symbol error. When adding a
+# public class or method to nativecommon, add its mangled name here as well.
+
+{
+  global:
+    # CFI cross-DSO check function inserted by the toolchain.
+    __cfi_check;
+
+    # Toolchain DSO lifecycle entry points.
+    _init;
+    _fini;
+
+    # TLS access helper referenced from the static libc++ inside this DSO.
+    __emutls_get_address;
+
+    # OHOS::NWeb::WebHistoryList (web_history_list.h).
+    _ZN4OHOS4NWeb14WebHistoryList11GetListSizeEv;
+    _ZN4OHOS4NWeb14WebHistoryList7GetItemEi;
+
+    # OHOS::NWeb::WebMessagePort (web_message_port.h).
+    _ZN4OHOS4NWeb14WebMessagePort15PostPortMessageENSt3__h10shared_ptrINS0_11NWebMessageEEENS3_INS0_12NWebRomValueEEE;
+    _ZN4OHOS4NWeb14WebMessagePort22SetPortMessageCallbackENSt3__h10shared_ptrINS0_24NWebMessageValueCallbackEEE;
+    _ZN4OHOS4NWeb14WebMessagePort9ClosePortEv;
+    _ZN4OHOS4NWeb14WebMessagePortC1EiRNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEEb;
+    _ZN4OHOS4NWeb14WebMessagePortC2EiRNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEEb;
+    _ZNK4OHOS4NWeb14WebMessagePort13GetPortHandleEv;
+
+    # OHOS::NWeb::WebResourceHandler (web_resource_handler.h). The napi and ani
+    # libraries construct it with "new", so the constructors and the vtable are
+    # part of the ABI as well.
+    _ZTVN4OHOS4NWeb18WebResourceHandlerE;
+    _ZN4OHOS4NWeb18WebResourceHandler16DidFailWithErrorE15ArkWeb_NetErrorb;
+    _ZN4OHOS4NWeb18WebResourceHandler18DidReceiveResponseEPK16ArkWeb_Response_;
+    _ZN4OHOS4NWeb18WebResourceHandler20DidFailWithErrorInfoE15ArkWeb_NetErrorbi;
+    _ZN4OHOS4NWeb18WebResourceHandler22DidReceiveResponseBodyEPKhl;
+    _ZN4OHOS4NWeb18WebResourceHandler28DestoryArkWebResourceHandlerEv;
+    _ZN4OHOS4NWeb18WebResourceHandler9DidFinishEv;
+    _ZN4OHOS4NWeb18WebResourceHandlerC1EPK23ArkWeb_ResourceHandler_;
+    _ZN4OHOS4NWeb18WebResourceHandlerC1Ev;
+    _ZN4OHOS4NWeb18WebResourceHandlerC2EPK23ArkWeb_ResourceHandler_;
+    _ZN4OHOS4NWeb18WebResourceHandlerC2Ev;
+    _ZN4OHOS4NWeb18WebResourceHandlerD0Ev;
+    _ZN4OHOS4NWeb18WebResourceHandlerD1Ev;
+    _ZN4OHOS4NWeb18WebResourceHandlerD2Ev;
+
+    # OHOS::NWeb::WebSchemeHandlerRequest (web_scheme_handler_request.h).
+    _ZTVN4OHOS4NWeb23WebSchemeHandlerRequestE;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequest10HasGestureEv;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequest10IsRedirectEv;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequest11GetFrameUrlEv;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequest11GetReferrerEv;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequest11IsMainFrameEv;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequest13GetRequestUrlEv;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequest17GetHttpBodyStreamEv;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequest22GetRequestResourceTypeEv;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequest9GetHeaderEv;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequest9GetMethodEv;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequestC1EPK23ArkWeb_ResourceRequest_;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequestC1Ev;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequestC2EPK23ArkWeb_ResourceRequest_;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequestC2Ev;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequestD0Ev;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequestD1Ev;
+    _ZN4OHOS4NWeb23WebSchemeHandlerRequestD2Ev;
+
+    # OHOS::NWeb::WebSchemeHandlerResponse (web_scheme_handler_response.h).
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponse11GetMimeTypeEv;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponse11SetEncodingEPKc;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponse11SetMimeTypeEPKc;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponse12GetErrorCodeEv;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponse12SetErrorCodeEi;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponse13GetStatusTextEv;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponse13SetStatusTextEPKc;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponse15GetHeaderByNameEPKc;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponse15SetHeaderByNameEPKcS3_b;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponse18SetCustomErrorCodeEi;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponse6GetUrlEv;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponse6SetUrlEPKc;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponse9SetStatusEi;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponseC1EP16ArkWeb_Response_;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponseC1Ev;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponseC2EP16ArkWeb_Response_;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponseC2Ev;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponseD1Ev;
+    _ZN4OHOS4NWeb24WebSchemeHandlerResponseD2Ev;
+    _ZNK4OHOS4NWeb24WebSchemeHandlerResponse11GetEncodingEv;
+    _ZNK4OHOS4NWeb24WebSchemeHandlerResponse18GetCustomErrorCodeEv;
+    _ZNK4OHOS4NWeb24WebSchemeHandlerResponse9GetStatusEv;
+
+    # OHOS::NWeb::NWebUserAgentMetadataImpl (nweb_user_agent_metadata_impl.h).
+    _ZTVN4OHOS4NWeb25NWebUserAgentMetadataImplE;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl10GetBitnessEv;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl10SetBitnessERKNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEE;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl11GetPlatformEv;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl11SetPlatformERKNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEE;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl14GetFormFactorsEv;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl14GetFullVersionEv;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl14SetFormFactorsERKNSt3__h6vectorINS2_12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEENS7_IS9_EEEE;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl14SetFullVersionERKNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEE;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl15GetArchitectureEv;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl15SetArchitectureERKNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEE;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl18GetPlatformVersionEv;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl18SetPlatformVersionERKNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEE;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl19GetBrandVersionListERNSt3__h6vectorINS2_12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEENS7_IS9_EEEESC_SC_;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl19SetBrandVersionListERKNSt3__h6vectorINS2_12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEENS7_IS9_EEEESD_SD_;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl22GetBrandVersionListPtrEv;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl22SetBrandVersionListPtrERKNSt3__h6vectorINS2_10shared_ptrINS0_29NWebUserAgentBrandVersionImplEEENS2_9allocatorIS6_EEEE;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl8GetModelEv;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl8GetWow64Ev;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl8SetModelERKNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEE;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl8SetWow64Eb;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl9GetMobileEv;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImpl9SetMobileEb;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImplC1ERKNSt3__h6vectorINS2_12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEENS7_IS9_EEEESD_SD_RKNS0_21UserAgentMetadataInfoE;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImplC1Ev;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImplC2ERKNSt3__h6vectorINS2_12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEENS7_IS9_EEEESD_SD_RKNS0_21UserAgentMetadataInfoE;
+    _ZN4OHOS4NWeb25NWebUserAgentMetadataImplC2Ev;
+
+    # OHOS::NWeb::NWebUserAgentBrandVersionImpl
+    # (nweb_user_agent_brand_version_impl.h).
+    _ZTVN4OHOS4NWeb29NWebUserAgentBrandVersionImplE;
+    _ZN4OHOS4NWeb29NWebUserAgentBrandVersionImpl14GetFullVersionEv;
+    _ZN4OHOS4NWeb29NWebUserAgentBrandVersionImpl14SetFullVersionERKNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEE;
+    _ZN4OHOS4NWeb29NWebUserAgentBrandVersionImpl15GetMajorVersionEv;
+    _ZN4OHOS4NWeb29NWebUserAgentBrandVersionImpl15SetMajorVersionERKNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEE;
+    _ZN4OHOS4NWeb29NWebUserAgentBrandVersionImpl8GetBrandEv;
+    _ZN4OHOS4NWeb29NWebUserAgentBrandVersionImpl8SetBrandERKNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEE;
+    _ZN4OHOS4NWeb29NWebUserAgentBrandVersionImplC1ERKNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEESA_SA_;
+    _ZN4OHOS4NWeb29NWebUserAgentBrandVersionImplC1Ev;
+    _ZN4OHOS4NWeb29NWebUserAgentBrandVersionImplC2ERKNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEESA_SA_;
+    _ZN4OHOS4NWeb29NWebUserAgentBrandVersionImplC2Ev;
+
+    # OHOS::NWeb::NapiNativeMediaPlayerHandlerImpl
+    # (napi_native_mediaplayer_handler_impl.h).
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImpl11HandleEndedEv;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImpl11HandleErrorENS0_10MediaErrorERKNSt3__h12basic_stringIcNS3_11char_traitsIcEENS3_9allocatorIcEEEE;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImpl13HandleSeekingEv;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImpl16HandleTimeUpdateEd;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImpl18HandleMutedChangedEb;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImpl18HandleSeekFinishedEv;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImpl19HandleStatusChangedENS0_14PlaybackStatusE;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImpl19HandleVolumeChangedEd;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImpl21HandleDurationChangedEd;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImpl22HandleVideoSizeChangedEdd;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImpl23HandleFullScreenChangedEb;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImpl23HandleReadyStateChangedENS0_10ReadyStateE;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImpl25HandleNetworkStateChangedENS0_12NetworkStateE;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImpl25HandlePlaybackRateChangedEd;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImpl28HandleBufferedEndTimeChangedEd;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImplC1EiNSt3__h10shared_ptrINS0_28NWebNativeMediaPlayerHandlerEEE;
+    _ZN4OHOS4NWeb32NapiNativeMediaPlayerHandlerImplC2EiNSt3__h10shared_ptrINS0_28NWebNativeMediaPlayerHandlerEEE;
+
+    # OHOS::NWebError helpers and the message strings of
+    # OHOS::ParamCheckErrorMsgTemplate (web_errors.h), used by the napi and ani
+    # libraries to build business error messages.
+    _ZN4OHOS9NWebError12FormatStringEPKcz;
+    _ZN4OHOS9NWebError18GetErrMsgByErrCodeEi;
+    _ZN4OHOS9NWebError15g_errCodeMsgMapE;
+    _ZN4OHOS26ParamCheckErrorMsgTemplate10TYPE_ERRORE;
+    _ZN4OHOS26ParamCheckErrorMsgTemplate11URL_INVALIDE;
+    _ZN4OHOS26ParamCheckErrorMsgTemplate12TYPE_ALL_INTE;
+    _ZN4OHOS26ParamCheckErrorMsgTemplate14PARAM_NOT_NULLE;
+    _ZN4OHOS26ParamCheckErrorMsgTemplate15TYPE_ALL_STRINGE;
+    _ZN4OHOS26ParamCheckErrorMsgTemplate17PARAM_TYEPS_ERRORE;
+    _ZN4OHOS26ParamCheckErrorMsgTemplate18PARAM_NOT_NULL_TWOE;
+    _ZN4OHOS26ParamCheckErrorMsgTemplate18PARAM_TYPE_INVALIDE;
+    _ZN4OHOS26ParamCheckErrorMsgTemplate22INVALID_URL_FOR_COOKIEE;
+    _ZN4OHOS26ParamCheckErrorMsgTemplate22PARAM_DETAIL_ERROR_MSGE;
+    _ZN4OHOS26ParamCheckErrorMsgTemplate23PARAM_NUMBERS_ERROR_ONEE;
+    _ZN4OHOS26ParamCheckErrorMsgTemplate23PARAM_NUMBERS_ERROR_TWOE;
+    _ZN4OHOS26ParamCheckErrorMsgTemplate23URL_INVALID_OR_TOO_LONGE;
+    _ZN4OHOS26ParamCheckErrorMsgTemplate25PARAM_NUMBERS_ERROR_THREEE;
+    _ZN4OHOS26ParamCheckErrorMsgTemplate27JS_RETURN_EMPTY_ARRAYBUFFERE;
+
+  local:
+    *;
+};
