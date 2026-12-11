@@ -85,6 +85,7 @@ ohos_unittest("ani_webview_controller_test") {
     "napi:ace_napi",
     "runtime_core:ani",
     "runtime_core:ani_helpers",
+    "samgr:samgr_proxy",
     "selinux_adapter:librestorecon",
     "window_manager:libwm",
   ]

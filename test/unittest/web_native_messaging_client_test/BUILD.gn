@@ -52,6 +52,7 @@ ohos_unittest("web_native_messaging_client_test") {
     "hilog:libhilog",
     "ipc:ipc_core",
     "napi:ace_napi",
+    "samgr:samgr_proxy",
     "window_manager:libwm",
     "window_manager:libwsutils",
   ]
@@ -93,6 +94,7 @@ ohos_unittest("web_extension_connection_callback_test") {
     "hilog:libhilog",
     "ipc:ipc_core",
     "napi:ace_napi",
+    "samgr:samgr_proxy",
     "window_manager:libwm",
   ]
 }
@@ -133,6 +135,7 @@ ohos_unittest("web_extension_connection_callback_stub_test") {
     "hilog:libhilog",
     "ipc:ipc_core",
     "napi:ace_napi",
+    "samgr:samgr_proxy",
     "window_manager:libwm",
   ]
 }
@@ -173,6 +176,7 @@ ohos_unittest("web_native_messaging_load_callback_test") {
     "hilog:libhilog",
     "ipc:ipc_core",
     "napi:ace_napi",
+    "samgr:samgr_proxy",
     "window_manager:libwm",
   ]
 }
