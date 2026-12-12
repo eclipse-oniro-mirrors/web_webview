@@ -13,10 +13,13 @@
  * limitations under the License.
  */
 
+#include <chrono>
 #include <cstring>
 #include <cstdint>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include <thread>
+#include <unistd.h>
 
 #include "res_sched_client_adapter.h"
 
@@ -26,6 +29,7 @@ using namespace testing::ext;
 namespace OHOS {
 namespace NWeb {
 namespace {
+constexpr int64_t SLIDE_PERIOD_MS = 300;
 }
 
 class ResSchedAdapterImplTest : public testing::Test {
@@ -362,6 +366,121 @@ HWTEST_F(ResSchedAdapterImplTest, ResSchedAdapterImplTest_ReportSubwindowCall_01
     result = resAdapter->ReportSubwindowCall(ResSchedStatusAdapter::WEB_SUBWIN_CALL_START, 1, 1);
     EXPECT_TRUE(result);
     result = resAdapter->ReportSubwindowCall(ResSchedStatusAdapter::WEB_SUBWIN_CALL_STOP, 1, 1);
+    EXPECT_TRUE(result);
+}
+
+/**
+ * @tc.name: ResSchedAdapterImplTest_ReportNWebPreloadRenderProcess_011
+ * @tc.desc: ReportNWebPreloadRenderProcess and ReportPreloadNWebCreate.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(ResSchedAdapterImplTest, ResSchedAdapterImplTest_ReportNWebPreloadRenderProcess_011, TestSize.Level1)
+{
+    auto resAdapter = std::make_shared<ResSchedClientAdapter>();
+    EXPECT_NE(resAdapter, nullptr);
+    resAdapter->ReportPreloadNWebCreate(false);
+    bool result = resAdapter->ReportNWebPreloadRenderProcess(1);
+    EXPECT_FALSE(result);
+
+    resAdapter->ReportPreloadNWebCreate(true);
+    result = resAdapter->ReportNWebPreloadRenderProcess(0);
+    EXPECT_FALSE(result);
+    result = resAdapter->ReportNWebPreloadRenderProcess(-1);
+    EXPECT_FALSE(result);
+
+    result = resAdapter->ReportNWebPreloadRenderProcess(1);
+    EXPECT_TRUE(result);
+    result = resAdapter->ReportNWebPreloadRenderProcess(2);
+    EXPECT_TRUE(result);
+
+    resAdapter->ReportPreloadNWebCreate(false);
+    result = resAdapter->ReportNWebPreloadRenderProcess(1);
+    EXPECT_FALSE(result);
+}
+
+/**
+ * @tc.name: ResSchedAdapterImplTest_ReportNWebCreate_012
+ * @tc.desc: ReportNWebCreate with valid and invalid status.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(ResSchedAdapterImplTest, ResSchedAdapterImplTest_ReportNWebCreate_012, TestSize.Level1)
+{
+    auto resAdapter = std::make_shared<ResSchedClientAdapter>();
+    EXPECT_NE(resAdapter, nullptr);
+    resAdapter->ReportNWebCreate(-1, 1, "com.example.webview");
+    resAdapter->ReportNWebCreate(2, 1, "com.example.webview");
+
+    resAdapter->ReportNWebCreate(0, 1, "com.example.webview");
+    resAdapter->ReportNWebCreate(1, 1, "com.example.webview");
+    resAdapter->ReportNWebCreate(0, 0, "");
+    resAdapter->ReportNWebCreate(1, 0, "");
+}
+
+/**
+ * @tc.name: ResSchedAdapterImplTest_ReportSceneSlidePeriod_013
+ * @tc.desc: ReportScene SLIDE scene is throttled within the 300ms period.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(ResSchedAdapterImplTest, ResSchedAdapterImplTest_ReportSceneSlidePeriod_013, TestSize.Level1)
+{
+    auto resAdapter = std::make_shared<ResSchedClientAdapter>();
+    EXPECT_NE(resAdapter, nullptr);
+    resAdapter->ReportScene(ResSchedStatusAdapter::WEB_ACTIVE, ResSchedSceneAdapter::SLIDE, -1);
+    bool result = resAdapter->ReportScene(ResSchedStatusAdapter::WEB_ACTIVE, ResSchedSceneAdapter::SLIDE, -1);
+    EXPECT_FALSE(result);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(SLIDE_PERIOD_MS + 50));
+    result = resAdapter->ReportScene(ResSchedStatusAdapter::WEB_ACTIVE, ResSchedSceneAdapter::SLIDE, -1);
+    EXPECT_TRUE(result);
+    result = resAdapter->ReportScene(ResSchedStatusAdapter::WEB_ACTIVE, ResSchedSceneAdapter::SLIDE, -1);
+    EXPECT_FALSE(result);
+}
+
+/**
+ * @tc.name: ResSchedAdapterImplTest_ReportSceneAllScenes_014
+ * @tc.desc: ReportScene with every non-slide scene type.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(ResSchedAdapterImplTest, ResSchedAdapterImplTest_ReportSceneAllScenes_014, TestSize.Level1)
+{
+    auto resAdapter = std::make_shared<ResSchedClientAdapter>();
+    EXPECT_NE(resAdapter, nullptr);
+    EXPECT_TRUE(resAdapter->ReportScene(ResSchedStatusAdapter::WEB_SCENE_ENTER,
+        ResSchedSceneAdapter::LOAD_URL, -1));
+    EXPECT_TRUE(resAdapter->ReportScene(ResSchedStatusAdapter::WEB_SCENE_ENTER,
+        ResSchedSceneAdapter::CLICK, -1));
+    EXPECT_TRUE(resAdapter->ReportScene(ResSchedStatusAdapter::WEB_SCENE_ENTER,
+        ResSchedSceneAdapter::RESIZE, -1));
+    EXPECT_TRUE(resAdapter->ReportScene(ResSchedStatusAdapter::WEB_SCENE_ENTER,
+        ResSchedSceneAdapter::VISIBLE, -1));
+    EXPECT_TRUE(resAdapter->ReportScene(ResSchedStatusAdapter::WEB_SCENE_ENTER,
+        ResSchedSceneAdapter::KEYBOARD_CLICK, -1));
+    EXPECT_TRUE(resAdapter->ReportScene(ResSchedStatusAdapter::WEB_SCENE_ENTER,
+        ResSchedSceneAdapter::KEY_TASK, -1));
+    EXPECT_TRUE(resAdapter->ReportScene(ResSchedStatusAdapter::WEB_SCENE_EXIT,
+        ResSchedSceneAdapter::IMAGE_DECODE, -1));
+}
+
+/**
+ * @tc.name: ResSchedAdapterImplTest_ReportKeyThreadSelfPid_015
+ * @tc.desc: ReportKeyThread with the caller's own pid suppresses the load url scene.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(ResSchedAdapterImplTest, ResSchedAdapterImplTest_ReportKeyThreadSelfPid_015, TestSize.Level1)
+{
+    auto resAdapter = std::make_shared<ResSchedClientAdapter>();
+    EXPECT_NE(resAdapter, nullptr);
+    pid_t selfPid = getprocpid();
+    bool result = resAdapter->ReportKeyThread(ResSchedStatusAdapter::THREAD_CREATED,
+        selfPid, selfPid, ResSchedRoleAdapter::IMPORTANT_AUDIO);
+    EXPECT_TRUE(result);
+    result = resAdapter->ReportKeyThread(ResSchedStatusAdapter::THREAD_DESTROYED,
+        selfPid, selfPid, ResSchedRoleAdapter::NORMAL_AUDIO);
     EXPECT_TRUE(result);
 }
 }
