@@ -38,8 +38,7 @@ ohos_unittest("webview_createpdf_execute_callback_test") {
 
   sources = [
     "webview_createpdf_execute_callback_test.cpp",
-    # 被测 TU 的符号依赖（对齐 napi_webview_controller_test 做法：直接编入而非链接产物库，
-    # 避免与 libace_napi.so 的 napi 符号产生跨 so 的行为不可控）
+    # 被测实现依赖，直接编入以避免与libace_napi.so 的 napi 符号跨 so 绑定不可控
     "$webview_path/interfaces/kits/napi/common/business_error.cpp",
     "$webview_path/interfaces/kits/nativecommon/web_errors.cpp",
   ]
