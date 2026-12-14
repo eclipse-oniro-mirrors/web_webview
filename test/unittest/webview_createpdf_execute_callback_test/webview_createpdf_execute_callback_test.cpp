@@ -21,12 +21,8 @@
 #include "napi/native_common.h"
 #include "napi/native_node_api.h"
 
-// 引入被测实现：webview_createpdf_execute_callback.cpp（PR 5468/5476 的全部改动所在文件）。
-// private 宏仅在解析生产头文件期间放开（对齐 napi_webview_controller_test 既有做法），使
-// WebviewCreatePDFExecuteCallback 的 private 静态方法（UvAfterWorkCbAsync/UvAfterWorkCbPromise）
-// 以及匿名命名空间中的 NapiRefGuard 可被单测直调；STL 与 SDK 头已在宏外先行解析
-// （include guard 短路重复引入），生产文件保持零改动。宏名 private 与命名规则
-// G.NAM.03-CPP 冲突，故该行以 NOLINT 豁免。
+// 直接编入被测实现，以便调用 private 静态方法与匿名命名空间中的 NapiRefGuard。
+// private 宏仅在包含该实现期间放开；SDK/STL 头已在宏外包含，避免重复解析。
 // NOLINTNEXTLINE
 #define private public // NOLINT(readability-identifier-naming)
 #include "webview_createpdf_execute_callback.cpp"
@@ -112,10 +108,9 @@ void FlushWrapFinalizer()
 }
 } // namespace
 
-// ===== napi 函数桩（链接期绑定：本可执行文件内定义优先于 libace_napi.so） =====
-// 仅覆盖被测路径（PR 5468/5476 修复链路）实际调用的 napi 接口；签名与 SDK 头声明逐参一致
-// （声明先行，定义继承其链接属性）。napi_send_event 在 napi/native_node_api.h 中声明为 5 参
-// 且 name/option 带默认值，桩定义不可重复默认值（否则重定义编译错误）。
+// ===== napi 函数桩（链接期优先于 libace_napi.so） =====
+// 仅覆盖被测路径用到的接口，签名与 SDK 头逐参一致；
+// napi_send_event 的 name/option 已有默认值，桩定义不可重复。
 
 // NOLINTNEXTLINE
 napi_status napi_delete_reference(napi_env env, napi_ref ref)
