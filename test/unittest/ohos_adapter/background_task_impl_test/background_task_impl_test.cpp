@@ -215,4 +215,33 @@ HWTEST_F(BackgroundTaskImplTest, BackgroundTaskImplTest_BackgroundTaskAdapter_00
         true, BackgroundModeAdapter::AUDIO_PLAYBACK, {});
     EXPECT_FALSE(result);
 }
+
+/**
+ * @tc.name: BackgroundTaskImplTest_BackgroundTaskAdapter_009
+ * @tc.desc: BackgroundTaskAdapterImpl RegisterBackgroundTaskPolicyCallback with nullptr callback.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(BackgroundTaskImplTest, BackgroundTaskImplTest_BackgroundTaskAdapter_009, TestSize.Level0)
+{
+    std::shared_ptr<BackgroundTaskAdapterImpl> adapter =
+        std::make_shared<BackgroundTaskAdapterImpl>();
+    EXPECT_NE(adapter, nullptr);
+    adapter->RegisterBackgroundTaskPolicyCallback(nullptr);
+}
+
+/**
+ * @tc.name: BackgroundTaskImplTest_BackgroundTaskAdapter_010
+ * @tc.desc: ApplicationStateChangeCallbackImpl Notify with nullptr callback.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(BackgroundTaskImplTest, BackgroundTaskImplTest_BackgroundTaskAdapter_010, TestSize.Level0)
+{
+    std::shared_ptr<ApplicationStateChangeCallbackImpl> testCallback =
+        std::make_shared<ApplicationStateChangeCallbackImpl>(nullptr);
+    EXPECT_NE(testCallback, nullptr);
+    testCallback->NotifyApplicationForeground();
+    testCallback->NotifyApplicationBackground();
+}
 } // namespace OHOS
