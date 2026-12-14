@@ -20,6 +20,7 @@ config("ohos_adapter_public_interface") {
 }
 
 ohos_shared_library("nweb_ohos_adapter") {
+  version_script = "libnweb_ohos_adapter.map"
   if (target_cpu == "arm64") {
     branch_protector_ret = "pac_ret"
   }
