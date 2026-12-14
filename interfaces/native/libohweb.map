@@ -35,145 +35,48 @@
     _fini;
 
     # OH_NativeArkWeb_* (native_interface_arkweb.h).
-    OH_NativeArkWeb_ClearBlanklessLoadingCache;
-    OH_NativeArkWeb_GetActiveWebEngineVersion;
-    OH_NativeArkWeb_GetBlanklessInfoWithKey;
-    OH_NativeArkWeb_GetDestroyCallback;
-    OH_NativeArkWeb_GetJavaScriptProxyValidCallback;
-    OH_NativeArkWeb_IsActiveWebEngineEvergreen;
-    OH_NativeArkWeb_LazyInitializeWebEngineInCookieManager;
-    OH_NativeArkWeb_LoadData;
-    OH_NativeArkWeb_RegisterAsyncThreadJavaScriptProxy;
-    OH_NativeArkWeb_RegisterJavaScriptProxy;
-    OH_NativeArkWeb_RunJavaScript;
-    OH_NativeArkWeb_SetActiveWebEngineVersion;
-    OH_NativeArkWeb_SetBlanklessLoadingCacheCapacity;
-    OH_NativeArkWeb_SetBlanklessLoadingWithKey;
-    OH_NativeArkWeb_SetDestroyCallback;
-    OH_NativeArkWeb_SetJavaScriptProxyValidCallback;
-    OH_NativeArkWeb_UnregisterJavaScriptProxy;
+    OH_NativeArkWeb_*;
 
     # OH_ArkWeb_* (arkweb_interface.h / arkweb_scheme_handler.h).
-    OH_ArkWeb_ClearSchemeHandlers;
-    OH_ArkWeb_CreateErrorInfo;
-    OH_ArkWeb_CreateResponse;
-    OH_ArkWeb_CreateSchemeHandler;
-    OH_ArkWeb_DestroyErrorInfo;
-    OH_ArkWeb_DestroyResponse;
-    OH_ArkWeb_DestroySchemeHandler;
-    OH_ArkWeb_GetNativeAPI;
-    OH_ArkWeb_RegisterCustomSchemes;
-    OH_ArkWeb_RegisterScrollCallback;
-    OH_ArkWeb_ReleaseByteArray;
-    OH_ArkWeb_ReleaseString;
-    OH_ArkWeb_SetSchemeHandler;
+    OH_ArkWeb_*;
 
     # OH_ArkWebCookieManager_*.
-    OH_ArkWebCookieManager_FetchCookieAsync;
-    OH_ArkWebCookieManager_FetchCookieSync;
-    OH_ArkWebCookieManager_SaveCookieAsync;
-    OH_ArkWebCookieManager_SaveCookieSync;
+    OH_ArkWebCookieManager_*;
 
     # OH_ArkWebErrorInfo_*.
-    OH_ArkWebErrorInfo_GetCompleteIfNoResponse;
-    OH_ArkWebErrorInfo_GetCustomErrorCode;
-    OH_ArkWebErrorInfo_GetErrorCode;
-    OH_ArkWebErrorInfo_SetCompleteIfNoResponse;
-    OH_ArkWebErrorInfo_SetCustomErrorCode;
-    OH_ArkWebErrorInfo_SetErrorCode;
+    OH_ArkWebErrorInfo_*;
 
     # OH_ArkWebHttpBodyStream_*.
-    OH_ArkWebHttpBodyStream_AsyncRead;
-    OH_ArkWebHttpBodyStream_GetPosition;
-    OH_ArkWebHttpBodyStream_GetSize;
-    OH_ArkWebHttpBodyStream_GetUserData;
-    OH_ArkWebHttpBodyStream_Init;
-    OH_ArkWebHttpBodyStream_IsChunked;
-    OH_ArkWebHttpBodyStream_IsEof;
-    OH_ArkWebHttpBodyStream_IsInMemory;
-    OH_ArkWebHttpBodyStream_Read;
-    OH_ArkWebHttpBodyStream_SetAsyncReadCallback;
-    OH_ArkWebHttpBodyStream_SetReadCallback;
-    OH_ArkWebHttpBodyStream_SetUserData;
+    OH_ArkWebHttpBodyStream_*;
 
     # OH_ArkWebRequestHeaderList_*.
-    OH_ArkWebRequestHeaderList_Destroy;
-    OH_ArkWebRequestHeaderList_GetHeader;
-    OH_ArkWebRequestHeaderList_GetSize;
+    OH_ArkWebRequestHeaderList_*;
 
     # OH_ArkWebResourceHandler_*.
-    OH_ArkWebResourceHandler_Destroy;
-    OH_ArkWebResourceHandler_DidFailWithError;
-    OH_ArkWebResourceHandler_DidFailWithErrorInfo;
-    OH_ArkWebResourceHandler_DidFailWithErrorV2;
-    OH_ArkWebResourceHandler_DidFinish;
-    OH_ArkWebResourceHandler_DidReceiveData;
-    OH_ArkWebResourceHandler_DidReceiveResponse;
+    OH_ArkWebResourceHandler_*;
 
     # OH_ArkWebResourceRequest_*.
-    OH_ArkWebResourceRequest_Destroy;
-    OH_ArkWebResourceRequest_DestroyHttpBodyStream;
-    OH_ArkWebResourceRequest_GetFrameUrl;
-    OH_ArkWebResourceRequest_GetHttpBodyStream;
-    OH_ArkWebResourceRequest_GetMethod;
-    OH_ArkWebResourceRequest_GetReferrer;
-    OH_ArkWebResourceRequest_GetRequestHeaders;
-    OH_ArkWebResourceRequest_GetResourceType;
-    OH_ArkWebResourceRequest_GetUrl;
-    OH_ArkWebResourceRequest_GetUserData;
-    OH_ArkWebResourceRequest_HasGesture;
-    OH_ArkWebResourceRequest_IsMainFrame;
-    OH_ArkWebResourceRequest_IsRedirect;
-    OH_ArkWebResourceRequest_SetUserData;
+    OH_ArkWebResourceRequest_*;
 
     # OH_ArkWebResponse_*.
-    OH_ArkWebResponse_GetCharset;
-    OH_ArkWebResponse_GetCustomErrorCode;
-    OH_ArkWebResponse_GetError;
-    OH_ArkWebResponse_GetErrorInfo;
-    OH_ArkWebResponse_GetHeaderByName;
-    OH_ArkWebResponse_GetMimeType;
-    OH_ArkWebResponse_GetStatus;
-    OH_ArkWebResponse_GetStatusText;
-    OH_ArkWebResponse_GetUrl;
-    OH_ArkWebResponse_SetCharset;
-    OH_ArkWebResponse_SetCustomErrorCode;
-    OH_ArkWebResponse_SetError;
-    OH_ArkWebResponse_SetErrorInfo;
-    OH_ArkWebResponse_SetHeaderByName;
-    OH_ArkWebResponse_SetMimeType;
-    OH_ArkWebResponse_SetStatus;
-    OH_ArkWebResponse_SetStatusText;
-    OH_ArkWebResponse_SetUrl;
+    OH_ArkWebResponse_*;
 
     # OH_ArkWebSchemeHandler_*.
-    OH_ArkWebSchemeHandler_GetUserData;
-    OH_ArkWebSchemeHandler_SetFromEts;
-    OH_ArkWebSchemeHandler_SetOnRequestStart;
-    OH_ArkWebSchemeHandler_SetOnRequestStop;
-    OH_ArkWebSchemeHandler_SetUserData;
+    OH_ArkWebSchemeHandler_*;
 
     # OH_ArkWebServiceWorker_*.
-    OH_ArkWebServiceWorker_ClearSchemeHandlers;
-    OH_ArkWebServiceWorker_SetSchemeHandler;
+    OH_ArkWebServiceWorker_*;
 
-    # C++ entries referenced from this library: the virtual functions of the
-    # JavaScript execute callback, the log format string of the cookie manager
-    # and the two helpers that native_interface_arkweb.h implements on top of
-    # the NWeb instance. They are all defined only in this library, so they are
-    # not duplicates of another shared library.
-    #
-    # OHOS::histogram::GetHistogramPlugin()::instance is deliberately NOT listed:
-    # it is an inline function-local static emitted by the header, so 25 shared
-    # libraries contain a copy of it, and the histogram samples are recorded
-    # through libhistogrammanager.z.so. Hiding this copy removes the duplicate.
-    _ZTVN4OHOS4NWeb31NativeJavaScriptExecuteCallbackE;
-    _ZN4OHOS4NWeb31NativeJavaScriptExecuteCallback14OnReceiveValueENSt3__h10shared_ptrINS0_11NWebMessageEEE;
-    _ZN4OHOS4NWeb31NativeJavaScriptExecuteCallback16OnReceiveValueV2ENSt3__h10shared_ptrINS0_12NWebHapValueEEE;
-    _ZZN4OHOS4NWeb26NWebSaveCookieCallbackImpl14OnReceiveValueEbE11hilogFmt108;
+    # *NativeJavaScriptExecuteCallback*.
+    *NativeJavaScriptExecuteCallback*;
+
+    # *NWebSaveCookieCallbackImpl*.
+    *NWebSaveCookieCallbackImpl*;
+    
+    # *OH_NativeArkWeb_*.
+    *OH_NativeArkWeb_*;
+
     _Z25PostFetchCookieToUIThreadPKcbbbPFv16ArkWeb_ErrorCodePcE;
-    _Z38OH_NativeArkWeb_GetWebInstanceByWebTagPKc;
-    _Z39OH_NativeArkWeb_BindWebTagToWebInstancePKcNSt3__h8weak_ptrIN4OHOS4NWeb4NWebEEE;
 
     # Test-only entry points kept for the arkweb test libraries.
     DestroySchemeHandlerApiForTest;
