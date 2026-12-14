@@ -42,7 +42,8 @@ const std::string DOWNLOAD_NOT_PAUSED_MSG = "The download task is not paused.";
 const std::string NO_VALID_CONTROLLER_FOR_DOWNLOAD_MSG = "No valid WebviewController is associated.";
 const std::string NO_DOWNLOAD_DELEGATE_SET_MSG = "No WebDownloadDelegate has been set yet.";
 const std::string DOWNLOAD_NOT_START_MSG = "The download task is not started yet.";
-const std::string REGISTER_CUSTOM_SCHEME_FAILED_MSG = "Failed to register custom schemes.";
+const std::string REGISTER_CUSTOM_SCHEME_FAILED_MSG = "Failed to register custom schemes. "
+    "Custom schemes cannot be registered after the WebView engine has been initialized.";
 const std::string HTTP_BODY_STREAN_INIT_FAILED_MSG = "Failed to initialize the HTTP body stream.";
 const std::string RESOURCE_HANDLER_INVALID_MSG = "The resource handler is invalid.";
 const std::string NOT_ALLOWED_PORT_MSG = "The port number is not within the allowed range.";
