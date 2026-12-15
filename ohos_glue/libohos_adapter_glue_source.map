@@ -1,36 +1,39 @@
 /*
- * libohos_adapter_glue_source.z.so 版本脚本（白名单模式，ArkWebCore.hap 实证收敛版）
+ * Version script for libohos_adapter_glue_source.z.so (whitelist mode, converged
+ * with ArkWebCore.hap evidence)
  *
- * 证据来源：
- *  1. ArkWebCore.hap 内 5 个 .so 均未通过 DT_NEEDED 依赖本 SO，
- *     引擎按符号名做运行期查找（dlsym/全局作用域）；
- *  2. libarkweb_engine.so 中仅出现以下 18 个本 SO 导出符号名；
- *  3. libarkweb_core_loader.z.so 是唯一显式链接本 SO 的产物，
- *     只引用 ArkResSchedClientAdapter::ReportNWebCreate 一个 C++ 符号；
- *  4. 本目标启用 cfi_cross_dso，__cfi_check 必须导出。
+ * Evidence:
+ *  1. None of the 5 engine .so files in ArkWebCore.hap depends on this SO via
+ *     DT_NEEDED; the engine resolves symbols at runtime by name (dlsym / global
+ *     scope lookup);
+ *  2. libarkweb_engine.so contains only the 18 exported symbol names listed below;
+ *  3. libarkweb_core_loader.z.so is the only binary that links this SO explicitly,
+ *     referencing a single C++ symbol: ArkResSchedClientAdapter::ReportNWebCreate;
+ *  4. cfi_cross_dso is enabled for this target, so __cfi_check must be exported.
  *
- * 说明：
- *  - 其余导出符号在本编译产物、ArkWebCore.hap 和系统 out 树中均未发现消费者，
- *    全部收敛为 local。
- *  - _init/_fini 不是运行期接口，未保留为 global。
- *  - 测试用例仓（tests/unittest/webview）直接实例化 ArkWeb 适配类，第四轮补齐
- *    ArkHiSysEventAdapterImpl 构造（C1/C2）和 ArkWebAdapterWebviewBridgeHelper::GetInstance。
- *  - 第五轮扫描 src/arkweb 引擎源码 dlsym 字面量，补充 ashmem、非 pids
- *    RequestBackgroundRunning、paste new_record1/2 共 4 个入口。
- *    最终导出 27 个（治理前 3433）。
+ * Notes:
+ *  - All remaining exports have no consumer in this build output, ArkWebCore.hap,
+ *    or the system out tree, and are converged to local.
+ *  - _init/_fini are not runtime interfaces and are not kept global.
+ *  - tests/unittest/webview instantiates ArkWeb adapter classes directly; round 4
+ *    added ArkHiSysEventAdapterImpl ctors (C1/C2) and
+ *    ArkWebAdapterWebviewBridgeHelper::GetInstance.
+ *  - Round 5 scanned dlsym string literals in the src/arkweb engine sources and
+ *    added ashmem, non-pids RequestBackgroundRunning and paste new_record1/2
+ *    (4 entries in total). Final export count: 27 (3433 before governance).
  */
 {
   global:
-    /* cross-DSO CFI 入口 */
+    /* cross-DSO CFI entry */
     __cfi_check;
 
-    /* 引擎源码 dlsym 字面量实证（src/arkweb ctocpp，第五轮补齐） */
+    /* dlsym literals proven in engine sources (src/arkweb ctocpp, round 5) */
     ark_ashmem_adapter_ashmem_create_static;
     ark_background_task_adapter_request_background_running_static;
     ark_paste_data_record_adapter_new_record1_static;
     ark_paste_data_record_adapter_new_record2_static;
 
-    /* ArkWebCore.hap 引擎运行期入口（libarkweb_engine.so 字符串实证） */
+    /* Runtime entries of ArkWebCore.hap engine (proven by libarkweb_engine.so strings) */
     ark_background_task_adapter_request_background_running_with_render_pids_static;
     ark_location_instance_get_instance_static;
     ark_ohos_adapter_helper_get_instance_static;
@@ -50,14 +53,14 @@
     ark_res_sched_client_adapter_report_window_status_static;
     ark_web_adapter_webview_check_func_static;
 
-    /* libarkweb_core_loader.z.so 链接期唯一引用 */
+    /* Sole link-time reference from libarkweb_core_loader.z.so */
     _ZN4OHOS6ArkWeb24ArkResSchedClientAdapter16ReportNWebCreateEiiRK12ArkWebString;
 
-    /* 测试用例仓（tests/unittest/webview）链接期消费者，第四轮补齐 */
+    /* Link-time consumers from tests/unittest/webview (round 4) */
     _ZN4OHOS6ArkWeb24ArkHiSysEventAdapterImplC2ERNS_4NWeb17HiSysEventAdapterE;
     _ZN4OHOS6ArkWeb32ArkWebAdapterWebviewBridgeHelper11GetInstanceEv;
 
-    /* 构造/析构等多重变体补齐（C1/C2/D0/D1/D2） */
+    /* Additional ctor/dtor variants (C1/C2/D0/D1/D2) */
     _ZN4OHOS6ArkWeb24ArkHiSysEventAdapterImplC1ERNS_4NWeb17HiSysEventAdapterE;
 
   local:
