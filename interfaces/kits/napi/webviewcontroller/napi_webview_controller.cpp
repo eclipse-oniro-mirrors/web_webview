@@ -9651,15 +9651,35 @@ napi_value NapiWebviewController::SetDataDirectorySuffix(napi_env env, napi_call
 
     int32_t ret = OHOS::ArkWeb::setDataDirectorySuffix(suffix);
     if (ret != OHOS::ArkWeb::DATA_DIR_SUFFIX_OK) {
-        WVLOG_E("setDataDirectorySuffix failed, suffix=%{public}s, ret=%{public}d",
-            suffix.c_str(), ret);
         ErrCode errCode = PARAM_CHECK_ERROR;
-        if (ret == OHOS::ArkWeb::DATA_DIR_SUFFIX_ERR_ALREADY_SET) {
-            errCode = SUFFIX_ALREADY_SET;
-        } else if (ret == OHOS::ArkWeb::DATA_DIR_SUFFIX_ERR_ENGINE_LOADED) {
-            errCode = ENGINE_ALREADY_INITIALIZED;
+        std::string detail;
+        switch (ret) {
+            case OHOS::ArkWeb::DATA_DIR_SUFFIX_ERR_ALREADY_SET:
+                errCode = SUFFIX_ALREADY_SET;
+                detail = NWebError::GetErrMsgByErrCode(errCode);
+                break;
+            case OHOS::ArkWeb::DATA_DIR_SUFFIX_ERR_ENGINE_LOADED:
+                errCode = ENGINE_ALREADY_INITIALIZED;
+                detail = NWebError::GetErrMsgByErrCode(errCode);
+                break;
+            case OHOS::ArkWeb::DATA_DIR_SUFFIX_ERR_INVALID:
+                detail = "The suffix must contain only letters and digits and its length must be 1 to 128";
+                break;
+            default:
+                detail = "The data directory suffix is invalid";
+                break;
         }
-        BusinessError::ThrowErrorByErrcode(env, errCode);
+        std::string errorMsg = detail;
+        if (errCode == PARAM_CHECK_ERROR) {
+            // A 401 message must start with "Parameter error", so use the parameter-check template
+            // instead of the generic PARAM_CHECK_ERROR message text.
+            errorMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_DETAIL_ERROR_MSG, detail.c_str());
+        }
+        // Log the public error code and detail: the value returned by arkweb_utils is an internal code
+        // (DATA_DIR_SUFFIX_ERR_*) that cannot be matched against the public error code caught by the app.
+        WVLOG_E("SetDataDirectorySuffix: %{public}s, errorCode=%{public}d, suffix=%{public}s",
+            detail.c_str(), static_cast<int32_t>(errCode), suffix.c_str());
+        BusinessError::ThrowErrorByErrcode(env, errCode, errorMsg);
         return result;
     }
     WVLOG_I("setDataDirectorySuffix success, suffix=%{public}s", suffix.c_str());
@@ -10200,7 +10220,8 @@ napi_value NapiWebviewController::SetZoomFactor(napi_env env, napi_callback_info
     if (!std::isfinite(zoomFactor)) {
         WVLOG_E("SetZoomFactor: Parameter error. The value of 'zoomFactor' must be a finite number.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "zoomFactor", "number"));
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_DETAIL_ERROR_MSG,
+                "The value of 'zoomFactor' must be a finite number"));
         return result;
     }
 
