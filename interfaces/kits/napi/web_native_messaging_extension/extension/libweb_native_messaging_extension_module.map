@@ -1,0 +1,6 @@
+{
+  global:
+    OHOS_EXTENSION_GetExtensionModule;
+  local:
+    *;
+};

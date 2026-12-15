@@ -26,6 +26,7 @@ ohos_shared_library("web_extension_client") {
   if (target_cpu == "arm64") {
       branch_protector_ret = "pac_ret"
   }
+  version_script = "libweb_extension_client.map"
   include_dirs = [
     "include",
     "../../../../../ohos_nweb/include",

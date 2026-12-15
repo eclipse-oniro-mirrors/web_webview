@@ -62,6 +62,7 @@ ohos_shared_library("web_extension") {
         branch_protector_ret = "pac_ret"
         branch_protector_frt = "bti"
     }
+    version_script = "libweb_extension.map"
     include_dirs = [
         "include",
         "../../../../../ohos_nweb/include",
@@ -127,6 +128,7 @@ ohos_shared_library("web_native_messaging_extension_module") {
         branch_protector_ret = "pac_ret"
         branch_protector_frt = "bti"
     }
+    version_script = "libweb_native_messaging_extension_module.map"
     include_dirs = [
         "include",
         "../../../../../sa/web_native_messaging/common",

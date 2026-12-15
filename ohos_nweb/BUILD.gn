@@ -79,7 +79,7 @@ ohos_shared_library("web_configs") {
     cfi_cross_dso = true
     debug = false
   }
-
+  version_script = "libweb_configs.map"
   include_dirs = [
     "${target_gen_dir}/include",
     "../ohos_interface/include/ohos_nweb",
