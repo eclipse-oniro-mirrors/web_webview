@@ -20,10 +20,8 @@
 #include <cinttypes>
 
 #include "application_context.h"
-#include "hisysevent_adapter.h"
 #include "media_errors.h"
 #include "nweb_log.h"
-#include "ohos_adapter_helper.h"
 #include "pasteboard_error.h"
 #include "remote_uri.h"
 
@@ -31,12 +29,6 @@ using namespace OHOS::MiscServices;
 using namespace OHOS::DistributedFS::ModuleRemoteUri;
 
 namespace OHOS::NWeb {
-constexpr char PASTE_BOARD_ERROR[] = "PASTE_BOARD_ERROR";
-constexpr char ERROR_CODE[] = "ERROR_CODE";
-constexpr char RECORD_SIZE[] = "RECORD_SIZE";
-constexpr char DATA_TYPE[] = "DATA_TYPE";
-constexpr char MIMETYPE_HYBRID[] = "hybrid";
-constexpr char MIMETYPE_NULL[] = "null";
 constexpr char SPAN_STRING_TAG[] = "openharmony.styled-string";
 constexpr char CUSTOM_DATA_TAG[] = "openharmony.arkweb.custom-data";
 constexpr char CUSTOM_DATA_TAG2[] = "ohos/custom-data";
@@ -528,32 +520,6 @@ MiscServices::ShareOption PasteBoardClientAdapterImpl::TransitionCopyOption(Copy
     return shareOption;
 }
 
-void ReportPasteboardErrorEvent(int32_t errorCode, int32_t recordSize, const std::string &dataType)
-{
-    OhosAdapterHelper::GetInstance().GetHiSysEventAdapterInstance().Write(PASTE_BOARD_ERROR,
-        HiSysEventAdapter::EventType::FAULT, { ERROR_CODE, std::to_string(errorCode),
-            RECORD_SIZE, std::to_string(recordSize), DATA_TYPE, dataType });
-}
-
-std::string GetPasteMimeTypeExtention(const PasteRecordVector& data)
-{
-    if (data.empty()) {
-        return MIMETYPE_NULL;
-    }
-    bool isHybrid = false;
-    std::string primaryMimeType = data.front()->GetMimeType();
-    for (auto &item : data) {
-        if (primaryMimeType != item->GetMimeType()) {
-            isHybrid = true;
-            break;
-        }
-    }
-    if (isHybrid) {
-        return MIMETYPE_HYBRID;
-    }
-    return primaryMimeType;
-}
-
 std::string PasteBoardClientAdapterImpl::GetDistributedFilesDirOfApplicationContext()
 {
     const auto appContext = AbilityRuntime::ApplicationContext::GetApplicationContext();
@@ -590,7 +556,6 @@ bool PasteBoardClientAdapterImpl::GetPasteData(PasteRecordVector& data)
     int32_t result = PasteboardClient::GetInstance()->GetDataWithProgress(pData, params);
     if (result != static_cast<int32_t>(PasteboardError::E_OK)) {
         WVLOG_E("get data from clipboard failed, errcode=%{public}d", result);
-        ReportPasteboardErrorEvent(result, pData.AllRecords().size(), GetPasteMimeTypeExtention(data));
         {
             std::lock_guard<std::mutex> lock(mutex_);
             isLocalPaste_ = false;
@@ -638,8 +603,7 @@ void PasteBoardClientAdapterImpl::SetPasteData(const PasteRecordVector& data, Co
     
     int32_t ret = PasteboardClient::GetInstance()->SetPasteData(pData);
     if (ret != static_cast<int32_t>(PasteboardError::E_OK)) {
-        WVLOG_E("set paste data to clipboard failed");
-        ReportPasteboardErrorEvent(ret, pData.AllRecords().size(), GetPasteMimeTypeExtention(data));
+        WVLOG_E("set paste data to clipboard failed, errcode=%{public}d", ret);
     }
 }
 

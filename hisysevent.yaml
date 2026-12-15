@@ -180,12 +180,6 @@ PAGE_MEM_LEAK:
   GPU_MEM: {type: STRING, desc: gpu memory userd by renderer single process}
   URL: {type: STRING, desc: url}
 
-PASTE_BOARD_ERROR:
-  __BASE: {type: FAULT, level: MINOR, tag: fault, desc: paste board error, preserve: true}
-  BUNDLE_NAME: {type: STRING, desc: bundle name}
-  ERROR_CODE: {type: INT32, desc: error code}
-  RECORD_SIZE: {type: INT64, desc: record size}
-
 PROCESS_CRASH:
   __BASE: {type: FAULT, level: MINOR, desc: process crash, preserve: true}
   BUNDLE_NAME: {type: STRING, desc: bundle name}
