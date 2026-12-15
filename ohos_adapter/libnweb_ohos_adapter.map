@@ -1,20 +1,24 @@
 /*
- * libnweb_ohos_adapter.z.so 版本脚本（白名单模式）
+ * Version script for libnweb_ohos_adapter.z.so (whitelist mode)
  *
- * 数据依据：SystemPulse 版本ID 109 导出符号分析 + 链接期消费者证据。
- *  - 24 个 CROSS_FILE_CALL 符号（consumer_count>0）为链接期 KEEP；
- *  - __cfi_check（cfi_cross_dso=true）；HiLogAdapterPrintLog/ConsoleLog（引擎 dlsym）；
- *  - *Impl::GetInstance 单例 SystemPulse 建议 HIDE（cc=0），保守 REVIEW 保留。
- *  - 132 个重复符号（113 HIGH/19 MEDIUM，4.2KB）均为静态库泄漏的数据对象/内联实例，
- *    已被 local:* 隐藏，不再跨SO重复。
- *  - 测试用例仓（tests/unittest/webview）直接实例化大量 *Impl 内部类，属于真实链接期
- *    消费者。第四轮以实际 UT 链接报错为准补齐所需 mangled 符号（含 C1/C2/D0/D1/D2
- *    多重变体），最终导出 707 个（治理前 1723）。
- *    注意：lld 的 link-cache 仅回显首个错误，故需按失败目标迭代补齐；
- *    后续新增 UT 若引用新的内部符号，同样按链接报错追加。
+ * Evidence: SystemPulse export analysis (version ID 109) + link-time consumer evidence.
+ *  - 24 CROSS_FILE_CALL symbols (consumer_count>0) are link-time KEEP;
+ *  - __cfi_check (cfi_cross_dso=true); HiLogAdapterPrintLog/ConsoleLog (engine dlsym);
+ *  - *Impl::GetInstance singletons: SystemPulse suggests HIDE (cc=0), kept as REVIEW;
+ *  - 132 duplicate symbols (113 HIGH/19 MEDIUM, 4.2KB) are leaked static-lib data
+ *    objects / inline instances; all hidden by local:* and no longer duplicated;
+ *  - The test repo (tests/unittest/webview and tests/fuzztest/webview/web) instantiates
+ *    many internal *Impl classes at link time, so they are real link-time consumers.
+ *    Round 4 backfilled exact mangled symbols (C1/C2/D0/D1/D2 variants); rounds 6-9
+ *    upgraded all consumer classes to class-level wildcards so that new methods and
+ *    signature changes stay exported automatically.
+ *    Note: lld link-cache only reports the first error, so iterate per failing target.
+ *    A new test target referencing a class outside the wildcard list requires one more
+ *    wildcard entry.
  *
- * 注意：C++ 模式必须使用不带引号的通配写法。带引号为精确匹配（不支持 *），
- * 且含模板参数的 demangled 名与 lld 反解空格写法（"> >" vs ">>"）不一致会失配。
+ * Note: wildcards inside the C++ block must NOT be quoted. Quoted patterns are exact
+ * matches (no * support), and demangled template names may differ in spacing
+ * ("> >" vs ">>") which would cause a mismatch.
  */
 {
   global:
@@ -23,7 +27,7 @@
     HiLogAdapterConsoleLog;
 
     extern "C++" {
-      /* 链接期消费者（SystemPulse CROSS_FILE_CALL） */
+      /* Link-time consumers (SystemPulse CROSS_FILE_CALL) */
       OHOS::NWeb::OhosAdapterHelper::GetInstance*;
       OHOS::NWeb::LocationInstance::GetInstance*;
       OHOS::NWeb::AshmemAdapter::AshmemCreate*;
@@ -32,29 +36,29 @@
       OHOS::NWeb::ResSchedClientAdapter::Report*;
       OHOS::NWeb::OhosResourceAdapterImpl::GetResourceString*;
 
-      /* REVIEW：*Impl::GetInstance() 单例（保守保留） */
+      /* REVIEW: *Impl::GetInstance() singletons (kept conservatively) */
       OHOS::NWeb::*Impl::GetInstance*;
 
-      /* UT 直接实例化、且随版本快速演进的类（图形/AAFWK 侧）。
-       * 第六轮：CI 新版代码在这些类上新增方法/新增 GpuServiceHost 类，
-       * 精确 mangled 白名单版本锁定导致 4 个 UT 目标链接失败，
-       * 改为类级通配，类内新增/改签名的方法自动保持导出。
-       * 注意：SurfaceControl 通配不会误匹配 SurfaceControlUtils（缺 `::`）。 */
+      /* Classes instantiated by UT that evolve quickly (graphics/AAFWK side).
+       * Round 6: newer CI code added methods on these classes and the new GpuServiceHost
+       * class, breaking 4 UT targets because exact mangled whitelists are version-locked.
+       * Class-level wildcards keep future methods and signature changes exported.
+       * Note: the SurfaceControl pattern cannot match SurfaceControlUtils (missing "::"). */
       OHOS::NWeb::SurfaceControl::*;
       OHOS::NWeb::SurfaceTransaction::*;
       OHOS::NWeb::SurfaceControlUtils::*;
       OHOS::NWeb::GpuServiceHost::*;
       OHOS::NWeb::BrowserHost::*;
 
-      /* 第七轮：tests/fuzztest/webview/web 4 个 fuzz 目标直接实例化的 *Impl 类
-       *（AafwkAttachRender/AafwkStartRender/AafwkRenderScheduler/AudioRender），
-       * 同样按类级通配，类内演进自适应。 */
+      /* Round 7: *Impl classes instantiated by the first 4 fuzz targets in
+       * (AafwkAttachRender/AafwkStartRender/AafwkRenderScheduler/AudioRender);
+       * wildcarded by class for the same reason. */
       OHOS::NWeb::AafwkAppMgrClientAdapterImpl::*;
       OHOS::NWeb::AafwkRenderSchedulerImpl::*;
       OHOS::NWeb::AudioRendererAdapterImpl::*;
 
-      /* 第七轮扩展：全量 189 个 fuzz 目标 -k 0 实测，39 目标 111 个 undefined，
-       * 涉及以下 24 类（媒体/显示/传感/电源等），按用户决策统一类级通配。 */
+      /* Round 7 extension: building all 189 fuzz targets with -k 0 showed 39 failures and
+       * 111 undefined symbols in these 24 classes (media/display/sensor/power/etc.). */
       OHOS::NWeb::AudioManagerCallbackAdapterImpl::*;
       OHOS::NWeb::AudioManagerDeviceChangeCallbackAdapterImpl::*;
       OHOS::NWeb::AudioSystemManagerAdapterImpl::*;
@@ -80,12 +84,12 @@
       OHOS::NWeb::SocPerfClientAdapterImpl::*;
       OHOS::NWeb::VSyncAdapterImpl::*;
 
-      /* 第八轮：BufferInfoAdapterImpl CI 版本签名演进（SetPresentationTimeUs
-       * long→long long），精确条目失效，升级为类级通配。 */
+      /* Round 8: BufferInfoAdapterImpl signature evolved in CI (SetPresentationTimeUs
+       * long -> long long), so the exact entry failed; upgraded to a class wildcard. */
       OHOS::NWeb::BufferInfoAdapterImpl::*;
 
-      /* 第九轮（方向1根治）：UT/fuzz 消费的其余精确条目类一次性升级类级通配，
-       * 消除 CI 版本演进导致的逐类打补丁（第五~八轮共 4 次）。 */
+      /* Round 9 (direction-1 root fix): remaining classes with exact UT/fuzz entries
+       * were upgraded to class wildcards, eliminating per-class patching. */
       OHOS::NWeb::AafwkBrowserClientAdapterImpl::*;
       OHOS::NWeb::AudioCapturerAdapterImpl::*;
       OHOS::NWeb::AudioCencInfoAdapterImpl::*;
@@ -148,9 +152,9 @@
       OHOS::NWeb::WebBatteryInfoImpl::*;
     };
 
-    /* 上述类的 vtable/VTT/typeinfo 用 mangled 前缀匹配
-     *（demangled 名含空格，extern "C++" 内无法书写通配）。
-     * 长度前缀保证 14SurfaceControl 不会误匹配 19SurfaceControlUtils。 */
+    /* vtable/VTT/typeinfo of the classes above are matched by mangled prefixes
+     * (demangled names contain spaces and cannot be wildcarded inside extern "C++").
+     * Length prefixes ensure 14SurfaceControl does not match 19SurfaceControlUtils. */
     _ZTVN4OHOS4NWeb14GpuServiceHost*;
     _ZTTN4OHOS4NWeb14GpuServiceHost*;
     _ZTIN4OHOS4NWeb14GpuServiceHost*;
@@ -171,7 +175,7 @@
     _ZTTN4OHOS4NWeb19SurfaceControlUtils*;
     _ZTIN4OHOS4NWeb19SurfaceControlUtils*;
 
-    /* 第七轮：fuzz 消费类的 vtable/VTT/typeinfo */
+    /* Round 7: vtable/VTT/typeinfo of fuzz-consumed classes */
     _ZTVN4OHOS4NWeb28AafwkAppMgrClientAdapterImpl*;
     _ZTTN4OHOS4NWeb28AafwkAppMgrClientAdapterImpl*;
     _ZTIN4OHOS4NWeb28AafwkAppMgrClientAdapterImpl*;
@@ -182,7 +186,7 @@
     _ZTTN4OHOS4NWeb24AudioRendererAdapterImpl*;
     _ZTIN4OHOS4NWeb24AudioRendererAdapterImpl*;
 
-    /* 第七轮扩展：24 个 fuzz 消费类的 vtable/VTT/typeinfo/typeinfo name（脚本生成，勿手改） */
+    /* Round 7 extension: vtable/VTT/typeinfo/typeinfo name of 24 classes (script-generated) */
     _ZTVN4OHOS4NWeb31AudioManagerCallbackAdapterImpl*;
     _ZTTN4OHOS4NWeb31AudioManagerCallbackAdapterImpl*;
     _ZTIN4OHOS4NWeb31AudioManagerCallbackAdapterImpl*;
@@ -280,13 +284,13 @@
     _ZTIN4OHOS4NWeb16VSyncAdapterImpl*;
     _ZTSN4OHOS4NWeb16VSyncAdapterImpl*;
 
-    /* 第八轮：BufferInfoAdapterImpl 的 vtable/VTT/typeinfo */
+    /* Round 8: vtable/VTT/typeinfo of BufferInfoAdapterImpl */
     _ZTVN4OHOS4NWeb21BufferInfoAdapterImpl*;
     _ZTTN4OHOS4NWeb21BufferInfoAdapterImpl*;
     _ZTIN4OHOS4NWeb21BufferInfoAdapterImpl*;
     _ZTSN4OHOS4NWeb21BufferInfoAdapterImpl*;
 
-    /* 第九轮：上述类的 vtable/VTT/typeinfo/typeinfo name（脚本生成） */
+    /* Round 9: vtable/VTT/typeinfo/typeinfo name of the classes above (script-generated) */
     _ZTVN4OHOS4NWeb29AafwkBrowserClientAdapterImpl*;
     _ZTTN4OHOS4NWeb29AafwkBrowserClientAdapterImpl*;
     _ZTIN4OHOS4NWeb29AafwkBrowserClientAdapterImpl*;
@@ -528,7 +532,7 @@
     _ZTIN4OHOS4NWeb18WebBatteryInfoImpl*;
     _ZTSN4OHOS4NWeb18WebBatteryInfoImpl*;
 
-    /* 测试用例仓（tests/unittest/webview）链接期消费者，第四轮补齐 */
+    /* Link-time consumers from tests/unittest/webview, backfilled in round 4 */
     _ZN4OHOS4NWeb28AafwkAppMgrClientAdapterImplC2Ev;
     _ZN4OHOS4NWeb29AafwkBrowserClientAdapterImplC2Ev;
     _ZN4OHOS4NWeb29AafwkBrowserClientAdapterImpl27UpdateDelegateContainerNodeEmRKNSt3__h10shared_ptrINS_5Rosen13RSSurfaceNodeEEEb;
@@ -911,7 +915,7 @@
     _ZTTN4OHOS4NWeb27MigrationManagerAdapterImpl28MigrationListenerAdapterImplE;
     _ZTTN4OHOS4NWeb29PasteboardObserverAdapterImplE;
 
-    /* 构造/析构等多重变体补齐（C1/C2/D0/D1/D2） */
+    /* Additional ctor/dtor variants (C1/C2/D0/D1/D2) */
     _ZN4OHOS4NWeb13BrowserClientC1ERKNS_4sptrINS_13IRemoteObjectEEE;
     _ZN4OHOS4NWeb14SurfaceControlC1ENSt3__h10shared_ptrINS_5Rosen13RSSurfaceNodeEEENS3_INS4_6RSNodeEEEbmb;
     _ZN4OHOS4NWeb16LocationInfoImplC1ERNSt3__h10unique_ptrINS_8Location8LocationENS2_14default_deleteIS5_EEEE;
@@ -985,7 +989,7 @@
     _ZN4OHOS4NWeb36OhosWebPermissionDataBaseAdapterImplC1Ev;
     _ZN4OHOS4NWeb43AudioManagerDeviceChangeCallbackAdapterImplC1ENSt3__h10shared_ptrINS0_39AudioManagerDeviceChangeCallbackAdapterEEE;
 
-    /* 第五批补齐（link-cache 只报首个错误导致的漏项） */
+    /* Batch 5: entries missed because link-cache reports only the first error */
     _ZN4OHOS4NWeb29AudioOutputChangeCallbackImplC1ENSt3__h10shared_ptrINS0_32AudioOutputChangeCallbackAdapterEEE;
     _ZN4OHOS4NWeb29AudioOutputChangeCallbackImplC2ENSt3__h10shared_ptrINS0_32AudioOutputChangeCallbackAdapterEEE;
     _ZN4OHOS4NWeb29AudioOutputChangeCallbackImpl15GetChangeReasonENS_13AudioStandard29AudioStreamDeviceChangeReasonE;
@@ -1009,7 +1013,7 @@
     _ZN4OHOS4NWeb18DisplayAdapterImpl4GetXEv;
     _ZN4OHOS4NWeb18DisplayAdapterImpl4GetYEv;
 
-    /* UT 迭代补齐 R1 */
+    /* UT iterative backfill R1 */
     _ZN4OHOS4NWeb22NativeImageAdapterImpl14NewNativeImageEv;
     _ZN4OHOS4NWeb22NativeImageAdapterImpl15GetNativeBufferEPvPS2_;
     _ZN4OHOS4NWeb22NativeImageAdapterImpl18DestroyNativeImageEv;
@@ -1019,7 +1023,7 @@
     _ZN4OHOS4NWeb22NativeImageAdapterImpl25ReleaseNativeWindowBufferEPvi;
     _ZN4OHOS4NWeb22NativeImageAdapterImpl27SetOnFrameAvailableListenerENSt3__h10shared_ptrINS0_22FrameAvailableListenerEEE;
 
-    /* UT 迭代补齐 R2 */
+    /* UT iterative backfill R2 */
     _ZN4OHOS4NWeb14SurfaceControl24GetConnectToRenderObjectEv;
     _ZN4OHOS4NWeb14SurfaceControl24SetConnectToRenderObjectENS_4sptrINS_13IRemoteObjectEEE;
     _ZN4OHOS4NWeb18SurfaceTransaction10SetSrcRectEPNS0_14SurfaceControlEffff;
@@ -1030,7 +1034,7 @@
     _ZN4OHOS4NWeb18SurfaceTransaction21ClearBufferQueueCacheEPNS0_14SurfaceControlEb;
     _ZN4OHOS4NWeb18SurfaceTransaction21SetBindSurfaceControlEb;
 
-    /* UT 迭代补齐 R3 */
+    /* UT iterative backfill R3 */
     _ZN4OHOS4NWeb21BufferInfoAdapterImpl21GetPresentationTimeUsEv;
     _ZN4OHOS4NWeb21BufferInfoAdapterImpl21SetPresentationTimeUsEl;
     _ZN4OHOS4NWeb21BufferInfoAdapterImpl7GetSizeEv;
@@ -1074,7 +1078,7 @@
     _ZTVN4OHOS4NWeb25CapabilityDataAdapterImplE;
     _ZTVN4OHOS4NWeb28CameraManagerAdapterCallbackE;
 
-    /* UT 迭代补齐 R4 */
+    /* UT iterative backfill R4 */
     _ZN4OHOS4NWeb17MediaAVSessionKey10GetElementEv;
     _ZN4OHOS4NWeb17MediaAVSessionKey4InitEv;
     _ZN4OHOS4NWeb17MediaAVSessionKey6GetPIDEv;
@@ -1098,7 +1102,7 @@
     _ZN4OHOS4NWeb28MediaCodecDecoderAdapterImpl22OnInputBufferAvailableEjP11OH_AVBuffer;
     _ZTVN4OHOS4NWeb28MediaCodecDecoderAdapterImplE;
 
-    /* UT 迭代补齐 R5 */
+    /* UT iterative backfill R5 */
     _ZN4OHOS4NWeb17PlayerAdapterImplC1Ev;
     _ZN4OHOS4NWeb17PlayerAdapterImplC2Ev;
     _ZN4OHOS4NWeb18LoaderCallbackImpl4OpenERNSt3__h10shared_ptrINS_5Media14LoadingRequestEEE;
@@ -1124,7 +1128,7 @@
     _ZTVN4OHOS4NWeb21OhosBufferAdapterImplE;
     _ZTVN4OHOS4NWeb28MediaCodecEncoderAdapterImplE;
 
-    /* UT 迭代补齐 R6 */
+    /* UT iterative backfill R6 */
     _ZN4OHOS4NWeb15DrmCallbackImpl15OnSessionClosedERKNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEE;
     _ZN4OHOS4NWeb15DrmCallbackImpl16OnSessionMessageERKNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEERiRKNS2_6vectorIhNS6_IhEEEE;
     _ZN4OHOS4NWeb15DrmCallbackImpl17OnPromiseRejectedEjRKNSt3__h12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEE;
@@ -1147,7 +1151,7 @@
     _ZN4OHOS4NWeb18LoaderCallbackImpl15OnRespondHeaderElRKNSt3__h3mapINS2_12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEES9_NS2_4lessIS9_EENS7_INS2_4pairIKS9_S9_EEEEEERSD_;
     _ZTVN4OHOS4NWeb18LoaderCallbackImplE;
 
-    /* UT 迭代补齐 R7 */
+    /* UT iterative backfill R7 */
     _ZN4OHOS4NWeb14DrmAdapterImpl10SetKeyTypeENSt3__h10shared_ptrINS0_9SessionIdEEEi;
     _ZN4OHOS4NWeb14DrmAdapterImpl11SetKeySetIdENSt3__h10shared_ptrINS0_9SessionIdEEEPhi;
     _ZN4OHOS4NWeb14DrmAdapterImpl14GetSessionInfoENSt3__h10shared_ptrINS0_9SessionIdEEE;
@@ -1169,7 +1173,7 @@
     _ZN4OHOS4NWeb15DrmCallbackImpl28UpdateMediaKeySessionInfoMapEP15MediaKeySessionNSt3__h10shared_ptrINS0_11SessionInfoEEE;
     _ZTVN4OHOS4NWeb14DrmAdapterImplE;
 
-    /* UT 迭代补齐 R8 */
+    /* UT iterative backfill R8 */
     _ZN4OHOS4NWeb14DrmAdapterImpl13GetKeyRequestEP15MediaKeySessionPhi;
     _ZN4OHOS4NWeb14DrmAdapterImpl19UpdateSessionResultEbNSt3__h10shared_ptrINS0_9SessionIdEEEPhi;
     _ZN4OHOS4NWeb14DrmAdapterImpl27mediaKeySessionCallbackMap_E;
@@ -1192,7 +1196,7 @@
     _ZN4OHOS4NWeb31AudioDecoderCallbackAdapterImplC1ENSt3__h10shared_ptrINS0_27AudioDecoderCallbackAdapterEEE;
     _ZN4OHOS4NWeb31AudioDecoderCallbackAdapterImplC2ENSt3__h10shared_ptrINS0_27AudioDecoderCallbackAdapterEEE;
 
-    /* UT 迭代补齐 R9 */
+    /* UT iterative backfill R9 */
     _ZN4OHOS4NWeb28AudioCodecDecoderAdapterImpl13GetBufferFlagENS_12MediaAVCodec17AVCodecBufferFlagE;
     _ZN4OHOS4NWeb28AudioCodecDecoderAdapterImpl14SetInputBufferEjP11OH_AVBuffer;
     _ZN4OHOS4NWeb28AudioCodecDecoderAdapterImpl15GetDecoderMutexEv;
@@ -1205,7 +1209,7 @@
     _ZN4OHOS4NWeb29AudioDecoderFormatAdapterImpl15PrintFormatDataENSt3__h10shared_ptrINS0_25AudioDecoderFormatAdapterEEE;
     _ZTVN4OHOS4NWeb29AudioDecoderFormatAdapterImplE;
 
-    /* UT 迭代补齐 R10 */
+    /* UT iterative backfill R10 */
     _ZN4OHOS4NWeb24ScreenCaptureAdapterImpl12StartCaptureEv;
     _ZN4OHOS4NWeb24ScreenCaptureAdapterImpl18AcquireAudioBufferENSt3__h10shared_ptrINS0_18AudioBufferAdapterEEENS0_29AudioCaptureSourceTypeAdapterE;
     _ZN4OHOS4NWeb24ScreenCaptureAdapterImpl19SetMicrophoneEnableEb;
