@@ -452,8 +452,10 @@ static bool GetUrl(ani_env *env, ani_object urlObject, std::string& url, Webview
 {
     ani_boolean isUndefined = true;
     if (env->Reference_IsUndefined(urlObject, &isUndefined) != ANI_OK || isUndefined) {
-        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_TWO, "one", "two"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NOT_NULL, "the first parameter");
+        WVLOG_E("GetUrl failed: %{public}s", errMsg.c_str());
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR, errMsg);
         return false;
     }
     if (AniParseUtils::IsString(env, urlObject)) {
@@ -462,13 +464,15 @@ static bool GetUrl(ani_env *env, ani_object urlObject, std::string& url, Webview
         }
     } else if (AniParseUtils::IsResource(env, urlObject)) {
         if (!ParseResourceUrl(env, urlObject, url, controller)) {
-            AniBusinessError::ThrowError(env, INVALID_URL,
-                NWebError::FormatString(ParamCheckErrorMsgTemplate::URL_INVALID));
+            const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::URL_INVALID);
+            WVLOG_E("GetUrl failed: %{public}s, errorcode %{public}d", errMsg.c_str(), NWebError::INVALID_URL);
+            AniBusinessError::ThrowError(env, INVALID_URL, errMsg);
             return false;
         }
     } else {
-        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_TYPE_INVALID, "url"));
+        const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_TYPE_INVALID, "url");
+        WVLOG_E("GetUrl failed: %{public}s", errMsg.c_str());
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR, errMsg);
         return false;
     }
     return true;
@@ -478,6 +482,8 @@ static bool GetWebHeaders(ani_env *env, ani_object headersArrayObj, std::map<std
 {
     ani_int headersLength;
     if (env->Object_GetPropertyByName_Int(headersArrayObj, "length", &headersLength) != ANI_OK) {
+        WVLOG_E("GetWebHeaders failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(PARAM_CHECK_ERROR).c_str(), NWebError::PARAM_CHECK_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, PARAM_CHECK_ERROR);
         return false;
     }
@@ -526,6 +532,8 @@ static void LoadUrl(ani_env *env, ani_object object, ani_object urlObject, ani_o
     }
     auto* controller = reinterpret_cast<WebviewController *>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("LoadUrl failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
         return;
     }
@@ -548,9 +556,11 @@ static void LoadUrl(ani_env *env, ani_object object, ani_object urlObject, ani_o
     WVLOG_I("loadUrl ret: %{public}d", ret);
     if (ret != NO_ERROR && ret != NWEB_ERROR) {
         if (ret == NWebError::INVALID_URL) {
-            AniBusinessError::ThrowError(env, NWebError::INVALID_URL,
-                NWebError::FormatString(ParamCheckErrorMsgTemplate::URL_INVALID));
+            const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::URL_INVALID);
+            WVLOG_E("LoadUrl failed: %{public}s, errorcode %{public}d", errMsg.c_str(), NWebError::INVALID_URL);
+            AniBusinessError::ThrowError(env, NWebError::INVALID_URL, errMsg);
         } else {
+            WVLOG_E("LoadUrl failed: %{public}s, errorcode %{public}d", GetErrMsgByErrCode(ret).c_str(), ret);
             AniBusinessError::ThrowErrorByErrCode(env, ret);
         }
     }
@@ -2724,10 +2734,14 @@ static void CustomizeSchemes(ani_env* env, ani_object object, ani_object schemes
         return;
     }
     if (registerResult == PARAM_CHECK_ERROR) {
-        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "schemeName", "string"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "schemeName", "string");
+        WVLOG_E("CustomizeSchemes failed: %{public}s", errMsg.c_str());
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR, errMsg);
         return;
     }
+    WVLOG_E("CustomizeSchemes failed: %{public}s, errorcode %{public}d",
+        GetErrMsgByErrCode(REGISTER_CUSTOM_SCHEME_FAILED).c_str(), NWebError::REGISTER_CUSTOM_SCHEME_FAILED);
     AniBusinessError::ThrowErrorByErrCode(env, REGISTER_CUSTOM_SCHEME_FAILED);
     return;
 }
@@ -2746,10 +2760,14 @@ static void CustomizeSchemesLazyInit(ani_env* env, ani_object object, ani_object
         return;
     }
     if (registerResult == PARAM_CHECK_ERROR) {
-        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "schemeName", "string"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "schemeName", "string");
+        WVLOG_E("CustomizeSchemesLazyInit failed: %{public}s", errMsg.c_str());
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR, errMsg);
         return;
     }
+    WVLOG_E("CustomizeSchemesLazyInit failed: %{public}s, errorcode %{public}d",
+        GetErrMsgByErrCode(REGISTER_CUSTOM_SCHEME_FAILED).c_str(), NWebError::REGISTER_CUSTOM_SCHEME_FAILED);
     AniBusinessError::ThrowErrorByErrCode(env, REGISTER_CUSTOM_SCHEME_FAILED);
     return;
 }
@@ -3659,11 +3677,15 @@ WEBVIEW_ANI_STATIC void SetNavigationEntryUserData(ani_env* env, ani_object obje
     }
     auto* controller = reinterpret_cast<WebviewController*>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("SetNavigationEntryUserData failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
         return;
     }
     ErrCode ret = controller->SetNavigationEntryUserData(key, value);
     if (ret != NO_ERROR) {
+        WVLOG_E("SetNavigationEntryUserData failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(ret).c_str(), ret);
         AniBusinessError::ThrowErrorByErrCode(env, ret);
     }
 }
@@ -3684,6 +3706,8 @@ WEBVIEW_ANI_STATIC ani_string GetNavigationEntryUserData(ani_env* env, ani_objec
 
     auto* controller = reinterpret_cast<WebviewController*>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("GetNavigationEntryUserData failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
         return userData;
     }
@@ -3691,6 +3715,8 @@ WEBVIEW_ANI_STATIC ani_string GetNavigationEntryUserData(ani_env* env, ani_objec
     std::string value;
     ErrCode ret = controller->GetNavigationEntryUserData(key, value);
     if (ret != NO_ERROR) {
+        WVLOG_E("GetNavigationEntryUserData failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(ret).c_str(), ret);
         AniBusinessError::ThrowErrorByErrCode(env, ret);
         return userData;
     }
@@ -3711,11 +3737,15 @@ WEBVIEW_ANI_STATIC void RemoveNavigationEntryUserData(ani_env* env, ani_object o
     }
     auto* controller = reinterpret_cast<WebviewController*>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("RemoveNavigationEntryUserData failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
         return;
     }
     ErrCode ret = controller->RemoveNavigationEntryUserData(key);
     if (ret != NO_ERROR) {
+        WVLOG_E("RemoveNavigationEntryUserData failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(ret).c_str(), ret);
         AniBusinessError::ThrowErrorByErrCode(env, ret);
     }
 }
@@ -3849,6 +3879,8 @@ static void SetPathAllowingUniversalAccess(ani_env* env, ani_object object, ani_
     }
     auto* controller = reinterpret_cast<WebviewController*>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("SetPathAllowingUniversalAccess failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
         return;
     }
@@ -3861,9 +3893,10 @@ static void SetPathAllowingUniversalAccess(ani_env* env, ani_object object, ani_
     std::string errorPath;
     controller->SetPathAllowingUniversalAccess(pathListArr, errorPath);
     if (!errorPath.empty()) {
-        WVLOG_E("%{public}s is invalid.", errorPath.c_str());
-        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString("BusinessError 401: Parameter error. Path: '%s' is invalid", errorPath.c_str()));
+        const std::string errMsg =
+            NWebError::FormatString("BusinessError 401: Parameter error. Path: '%s' is invalid", errorPath.c_str());
+        WVLOG_E("SetPathAllowingUniversalAccess failed: %{public}s", errMsg.c_str());
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR, errMsg);
         return;
     }
 }
@@ -4438,6 +4471,8 @@ void SetWebSiteConfigCallback(ani_env* env, ani_object object, ani_fn_object cal
 
     auto* controller = reinterpret_cast<WebviewController*>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("SetWebSiteConfigCallback failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
         return;
     }
@@ -5787,6 +5822,8 @@ static void RunJavaScriptInternal(
     WVLOG_D("enter RunJavaScriptInternal");
     auto* controller = reinterpret_cast<WebviewController*>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("RunJavaScriptInternal failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
         return;
     }
@@ -5834,6 +5871,8 @@ static ani_object RunJavaScriptInternalPromise(
     WVLOG_D("enter RunJavaScriptInternal");
     auto* controller = reinterpret_cast<WebviewController*>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("RunJavaScriptInternalPromise failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
         return nullptr;
     }
@@ -5871,7 +5910,8 @@ static void RunJSBackToOriginal(ani_env* env, ani_object object, ani_object scri
     }
 
     if (!parseResult) {
-        WVLOG_E("parseResult is false");
+        WVLOG_E("RunJSBackToOriginal failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(PARAM_CHECK_ERROR).c_str(), NWebError::PARAM_CHECK_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, PARAM_CHECK_ERROR);
         return;
     }
@@ -5889,7 +5929,8 @@ static ani_object RunJSBackToOriginal(ani_env* env, ani_object object, ani_objec
     }
 
     if (!parseResult) {
-        WVLOG_E("parseResult is false");
+        WVLOG_E("RunJSBackToOriginal failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(PARAM_CHECK_ERROR).c_str(), NWebError::PARAM_CHECK_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, PARAM_CHECK_ERROR);
         return nullptr;
     }
@@ -5912,6 +5953,8 @@ static void RunJavaScriptInternalExt(
     usedFd_++;
     auto* controller = reinterpret_cast<WebviewController*>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("RunJavaScriptInternalExt failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         close(fd);
         usedFd_--;
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
@@ -5961,9 +6004,10 @@ static ani_object RunJavaScriptInternalPromiseExt(ani_env* env, ani_object objec
     usedFd_++;
     auto* controller = reinterpret_cast<WebviewController*>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("RunJavaScriptInternalPromiseExt failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         close(fd);
         usedFd_--;
-        WVLOG_E("controller is nullptr or not init");
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
         return nullptr;
     }
@@ -6009,8 +6053,9 @@ static void RunJSCallback(ani_env* env, ani_object object, ani_object script, an
     bool parseResult = (AniParseUtils::IsString(env, script)) ? AniParseUtils::ParseString(env, script, scriptStr)
                                                               : AniParseUtils::ParseArrayBuffer(env, script, scriptStr);
     if (!parseResult) {
-        AniBusinessError::ThrowError(env, NWebError::PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "script", "string"));
+        const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "script", "string");
+        WVLOG_E("RunJSCallback failed: %{public}s", errMsg.c_str());
+        AniBusinessError::ThrowError(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return;
     }
 
@@ -6034,8 +6079,9 @@ static ani_object RunJSPromise(ani_env* env, ani_object object, ani_object scrip
     bool parseResult = (AniParseUtils::IsString(env, script)) ? AniParseUtils::ParseString(env, script, scriptStr)
                                                               : AniParseUtils::ParseArrayBuffer(env, script, scriptStr);
     if (!parseResult) {
-        AniBusinessError::ThrowError(env, NWebError::PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "script", "string"));
+        const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "script", "string");
+        WVLOG_E("RunJSPromise failed: %{public}s", errMsg.c_str());
+        AniBusinessError::ThrowError(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
 
@@ -7052,6 +7098,8 @@ static void SetAutoReloadEnabled(ani_env* env, ani_object object, ani_boolean an
     WVLOG_D("SetAutoReloadEnabled start");
     auto* controller = reinterpret_cast<WebviewController *>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("SetAutoReloadEnabled failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
         return;
     }
@@ -7059,6 +7107,8 @@ static void SetAutoReloadEnabled(ani_env* env, ani_object object, ani_boolean an
     bool enable = static_cast<bool>(aniEnable);
     ErrCode ret = controller->SetAutoReloadEnabled(enable);
     if (ret != NO_ERROR) {
+        WVLOG_E("SetAutoReloadEnabled failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(ret).c_str(), ret);
         AniBusinessError::ThrowErrorByErrCode(env, ret);
     }
 }
@@ -7077,6 +7127,8 @@ static ani_boolean IsAutoReloadEnabled(ani_env* env, ani_object object)
     WVLOG_D("IsAutoReloadEnabled in ani start");
     auto* controller = reinterpret_cast<WebviewController *>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("IsAutoReloadEnabled failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
         return ANI_FALSE;
     }

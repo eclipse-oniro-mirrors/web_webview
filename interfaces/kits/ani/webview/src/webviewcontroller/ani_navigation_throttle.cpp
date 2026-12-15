@@ -400,6 +400,8 @@ void AniSetNavigationThrottle(ani_env* env, ani_object object, ani_ref throttleR
     }
     auto* controller = reinterpret_cast<WebviewController*>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("SetNavigationThrottle failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
         return;
     }
@@ -413,9 +415,10 @@ void AniSetNavigationThrottle(ani_env* env, ani_object object, ani_ref throttleR
         ani_type throttleType = nullptr;
         if (env->Object_GetType(throttleObject, &throttleType) != ANI_OK ||
             throttleType == nullptr) {
-            AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
-                NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR,
-                                        "throttle", "NavigationThrottle"));
+            const std::string errMsg =
+                NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "throttle", "NavigationThrottle");
+            WVLOG_E("SetNavigationThrottle failed: %{public}s", errMsg.c_str());
+            AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR, errMsg);
             return;
         }
         auto aniHandler = std::make_shared<AniNavigationThrottleHandler>(env, throttleObject,
@@ -428,6 +431,8 @@ void AniSetNavigationThrottle(ani_env* env, ani_object object, ani_ref throttleR
     }
     ErrCode ret = controller->SetNavigationThrottle(handler);
     if (ret != NO_ERROR) {
+        WVLOG_E("SetNavigationThrottle failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(ret).c_str(), ret);
         AniBusinessError::ThrowErrorByErrCode(env, ret);
     }
 }
