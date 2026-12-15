@@ -21,9 +21,7 @@
 #include "display.h"
 #include "display_manager.h"
 #include "format_adapter_impl.h"
-#include "hisysevent_adapter.h"
 #include "nweb_log.h"
-#include "ohos_adapter_helper.h"
 #include "syspara/parameters.h"
 #include "video_capture_range_adapter_impl.h"
 #include "video_control_support_adapter_impl.h"
@@ -105,24 +103,6 @@ const std::unordered_map<FlashStatus, FlashStatusAdapter> FLASH_STATUS_MAP = {
     { FLASH_STATUS_OFF, FlashStatusAdapter::OFF },
     { FLASH_STATUS_ON, FlashStatusAdapter::ON },
     { FLASH_STATUS_UNAVAILABLE, FlashStatusAdapter::UNAVAILABLE },
-};
-
-const std::unordered_map<CameraErrorType, std::string> ERROR_TYPE_MAP = {
-    { CameraErrorType::CAMERA_NOT_CLOSE, "CAMERA_NOT_CLOSE" },
-    { CameraErrorType::INPUT_ALREADY_INIT, "INPUT_ALREADY_INIT" },
-    { CameraErrorType::CAMERA_MANAGER_IS_NULL, "CAMERA_MANAGER_IS_NULL" },
-    { CameraErrorType::GET_CAMERA_OBJ_FAILED, "GET_CAMERA_OBJ_FAILED" },
-    { CameraErrorType::CREATE_INPUT_FAILED, "CREATE_INPUT_FAILED" },
-    { CameraErrorType::INPUT_OPEN_FAILED, "INPUT_OPEN_FAILED" },
-    { CameraErrorType::INPUT_NOT_INIT, "INPUT_NOT_INIT" },
-    { CameraErrorType::CREATE_PREVIEW_SURFACE_FAILED, "CREATE_PREVIEW_SURFACE_FAILED" },
-    { CameraErrorType::CREATE_PREVIEW_OUTPUT_FAILED, "CREATE_PREVIEW_OUTPUT_FAILED" },
-    { CameraErrorType::CREATE_CAPTURE_SESSION_FAILED, "CREATE_CAPTURE_SESSION_FAILED" },
-    { CameraErrorType::ADD_INPUT_FAILED, "ADD_INPUT_FAILED" },
-    { CameraErrorType::ADD_OUTPUT_FAILED, "ADD_OUTPUT_FAILED" },
-    { CameraErrorType::START_SESSION_FAILED, "START_SESSION_FAILED" },
-    { CameraErrorType::INPUT_OR_OUTPUT_IS_NULL, "INPUT_OR_OUTPUT_IS_NULL" },
-    { CameraErrorType::COMMIT_CONFIG_FAILED, "COMMIT_CONFIG_FAILED" },
 };
 
 VideoTransportType CameraManagerAdapterImpl::GetCameraTransportType(ConnectionType connectType)
@@ -315,32 +295,6 @@ CameraManagerAdapterImpl& CameraManagerAdapterImpl::GetInstance()
     return instance;
 }
 
-int32_t CameraManagerAdapterImpl::ErrorTypeToString(CameraErrorType errorType, std::string& errnoTypeString)
-{
-    auto item = ERROR_TYPE_MAP.find(errorType);
-    if (item == ERROR_TYPE_MAP.end()) {
-        WVLOG_E("ori error type %{public}d not found", errorType);
-        return CAMERA_ERROR;
-    }
-
-    errnoTypeString = item->second;
-    return CAMERA_OK;
-}
-
-void CameraManagerAdapterImpl::ReportErrorSysEvent(CameraErrorType errorType)
-{
-    WVLOG_I("ReportErrorSysEvent: %{public}d", errorType);
-    const std::string CAMERA_CAPTURE_ERROR = "CAMERA_CAPTURE_ERROR";
-    const std::string DEVICE_ID = "DEVICE_ID";
-    const std::string ERROR_DESC = "ERROR_DESC";
-    std::string errnoTypeString = "";
-    if (ErrorTypeToString(errorType, errnoTypeString) != CAMERA_OK) {
-        return;
-    }
-    OhosAdapterHelper::GetInstance().GetHiSysEventAdapterInstance().Write(CAMERA_CAPTURE_ERROR,
-        HiSysEventAdapter::EventType::FAULT, { DEVICE_ID, wantedDeviceId_, ERROR_DESC, errnoTypeString });
-}
-
 int32_t CameraManagerAdapterImpl::Create(std::shared_ptr<CameraStatusCallbackAdapter> cameraStatusCallback)
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -446,19 +400,16 @@ int32_t CameraManagerAdapterImpl::InitCameraInput(const std::string& deviceId)
 
     if (status_ == CameraStatusAdapter::UNAVAILABLE) {
         WVLOG_E("camera is not closed");
-        ReportErrorSysEvent(CameraErrorType::CAMERA_NOT_CLOSE);
         return result;
     }
 
     if (inputInitedFlag_) {
         WVLOG_E("input is already inited");
-        ReportErrorSysEvent(CameraErrorType::INPUT_ALREADY_INIT);
         return result;
     }
 
     if (cameraManager_ == nullptr) {
         WVLOG_E("camera manager is nullptr");
-        ReportErrorSysEvent(CameraErrorType::CAMERA_MANAGER_IS_NULL);
         return CAMERA_NULL_ERROR;
     }
 
@@ -467,14 +418,12 @@ int32_t CameraManagerAdapterImpl::InitCameraInput(const std::string& deviceId)
         sptr<CameraDevice> cameraObj = cameraManager_->GetCameraDeviceFromId(deviceId);
         if (cameraObj == nullptr) {
             WVLOG_E("No cameras are available!!!");
-            ReportErrorSysEvent(CameraErrorType::GET_CAMERA_OBJ_FAILED);
             return CAMERA_NULL_ERROR;
         }
 
         cameraInput_ = cameraManager_->CreateCameraInput(cameraObj);
         if (cameraInput_ == nullptr) {
             WVLOG_E("Failed to create CameraInput");
-            ReportErrorSysEvent(CameraErrorType::CREATE_INPUT_FAILED);
             return result;
         }
         int32_t ret = cameraInput_->Open();
@@ -482,7 +431,6 @@ int32_t CameraManagerAdapterImpl::InitCameraInput(const std::string& deviceId)
             WVLOG_E("Failed to open CameraInput, err code %{public}d.", ret);
             cameraInput_->Release();
             cameraInput_ = nullptr;
-            ReportErrorSysEvent(CameraErrorType::INPUT_OPEN_FAILED);
             return result;
         }
         deviceId_ = deviceId;
@@ -501,13 +449,11 @@ int32_t CameraManagerAdapterImpl::InitPreviewOutput(const std::shared_ptr<VideoC
 
     if (!inputInitedFlag_) {
         WVLOG_E("input is not inited");
-        ReportErrorSysEvent(CameraErrorType::INPUT_NOT_INIT);
         return result;
     }
 
     if (cameraManager_ == nullptr) {
         WVLOG_E("camera manager is null");
-        ReportErrorSysEvent(CameraErrorType::CAMERA_MANAGER_IS_NULL);
         return result;
     }
 
@@ -516,7 +462,6 @@ int32_t CameraManagerAdapterImpl::InitPreviewOutput(const std::shared_ptr<VideoC
         previewSurface_ = IConsumerSurface::Create();
         if (previewSurface_ == nullptr) {
             WVLOG_E("previewSurface_ is null");
-            ReportErrorSysEvent(CameraErrorType::CREATE_PREVIEW_SURFACE_FAILED);
             return result;
         }
         previewSize.width = captureParams->GetWidth();
@@ -533,7 +478,6 @@ int32_t CameraManagerAdapterImpl::InitPreviewOutput(const std::shared_ptr<VideoC
             new (std::nothrow) CameraSurfaceListener(SurfaceType::PREVIEW, previewSurface_, (listener));
         if (previewSurfaceListener_ == nullptr) {
             WVLOG_E("Failed to create previewSurfaceListener_");
-            ReportErrorSysEvent(CameraErrorType::CREATE_PREVIEW_SURFACE_FAILED);
             return result;
         }
         previewSurface_->RegisterConsumerListener((sptr<IBufferConsumerListener>&)previewSurfaceListener_);
@@ -542,7 +486,6 @@ int32_t CameraManagerAdapterImpl::InitPreviewOutput(const std::shared_ptr<VideoC
         previewOutput_ = cameraManager_->CreatePreviewOutput(previewproFile, pSurface);
         if (previewOutput_ == nullptr) {
             WVLOG_E("Failed to create previewOutput");
-            ReportErrorSysEvent(CameraErrorType::CREATE_PREVIEW_OUTPUT_FAILED);
             return result;
         }
         captureParams_ = captureParams;
@@ -678,13 +621,11 @@ int32_t CameraManagerAdapterImpl::CreateAndStartSession()
     int32_t result = CAMERA_ERROR;
     if (status_ == CameraStatusAdapter::UNAVAILABLE) {
         WVLOG_E("camera is already opened");
-        ReportErrorSysEvent(CameraErrorType::CAMERA_NOT_CLOSE);
         return result;
     }
 
     if ((cameraInput_ == nullptr) || (previewOutput_ == nullptr)) {
         WVLOG_E("cameraInput_ or previewOutput_ is null");
-        ReportErrorSysEvent(CameraErrorType::INPUT_OR_OUTPUT_IS_NULL);
         return result;
     }
 
@@ -692,7 +633,6 @@ int32_t CameraManagerAdapterImpl::CreateAndStartSession()
     captureSession_ = cameraManager_->CreateCaptureSession();
     if (captureSession_ == nullptr) {
         WVLOG_E("Failed to create capture session");
-        ReportErrorSysEvent(CameraErrorType::CREATE_CAPTURE_SESSION_FAILED);
         return result;
     }
 
@@ -700,26 +640,22 @@ int32_t CameraManagerAdapterImpl::CreateAndStartSession()
     result = captureSession_->AddInput(cameraInput_);
     if (result != CAMERA_OK) {
         WVLOG_E("Failed to add input");
-        ReportErrorSysEvent(CameraErrorType::ADD_INPUT_FAILED);
         return result;
     }
 
     result = captureSession_->AddOutput(previewOutput_);
     if (result != CAMERA_OK) {
         WVLOG_E("Failed to add preview output");
-        ReportErrorSysEvent(CameraErrorType::ADD_OUTPUT_FAILED);
         return result;
     }
     result = captureSession_->CommitConfig();
     if (result != CAMERA_OK) {
         WVLOG_E("Failed to commit config");
-        ReportErrorSysEvent(CameraErrorType::COMMIT_CONFIG_FAILED);
         return result;
     }
     result = captureSession_->Start();
     if (result != CAMERA_OK) {
         WVLOG_E("Failed to start session");
-        ReportErrorSysEvent(CameraErrorType::START_SESSION_FAILED);
         return result;
     }
     result = CAMERA_OK;
@@ -886,7 +822,6 @@ int32_t CameraManagerAdapterImpl::StartStreamInner(const std::string& deviceId,
     const std::shared_ptr<VideoCaptureParamsAdapter> captureParams,
     std::shared_ptr<CameraBufferListenerAdapter> listener)
 {
-    wantedDeviceId_ = deviceId;
     if ((cameraManager_ == nullptr) || (listener == nullptr)) {
         WVLOG_E("cameraManager or listener is null when start session");
         return CAMERA_ERROR;
