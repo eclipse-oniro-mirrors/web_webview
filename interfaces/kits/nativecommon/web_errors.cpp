@@ -21,12 +21,12 @@
 
 namespace {
 // error message
-const std::string PARAM_CHECK_ERROR_MSG = "Invalid input parameter.";
-const std::string CAPABILITY_NOT_SUPPORTED_ERROR_MSG = "Capability not supported.";
-const std::string INIT_ERROR_MSG = "Init error. The WebviewController must be associated with a Web component.";
+const std::string PARAM_CHECK_ERROR_MSG = "Invalid input parameter";
+const std::string CAPABILITY_NOT_SUPPORTED_ERROR_MSG = "Capability not supported";
+const std::string INIT_ERROR_MSG = "Init error. The WebviewController must be associated with a Web component";
 const std::string INVALID_URL_MSG = "URL error. Possible causes:1.No valid cookie found for the specified URL. "
     "2.The webpage corresponding to the URL is invalid, or the URL length exceeds 2*1024*1024.";
-const std::string INVALID_RESOURCE_MSG = "Invalid resource path or file type.";
+const std::string INVALID_RESOURCE_MSG = "Invalid resource path or file type";
 const std::string FUNCTION_NOT_ENABLE_MSG = "Function not enabled.";
 const std::string INVALID_COOKIE_VALUE_MSG = "The provided cookie value is invalid. It must follow the format "
     "specified in RFC 6265.";
@@ -54,7 +54,7 @@ const std::string SUFFIX_ALREADY_SET_MSG = "The data directory suffix has alread
     "called only once in an application lifecycle.";
 const std::string UNKNOWN_ERROR_MSG = "Unknown error message.";
 const std::string INVALID_NET_ERROR_MSG = "The errorCode is either ARKWEB_NET_OK or "
-    "outside the range of error codes in WebNetErrorList.";
+    "outside the range of error codes in WebNetErrorList";
 }
 
 namespace OHOS {
