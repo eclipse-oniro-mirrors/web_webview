@@ -14,7 +14,7 @@
 import("//build/test.gni")
 import("../../../web_aafwk.gni")
 
-module_output_path = "webview/color_chooser"
+module_output_path = "webview/event"
 
 ohos_unittest("ark_web_color_chooser_callback_wrapper_test") {
   module_out_path = module_output_path
