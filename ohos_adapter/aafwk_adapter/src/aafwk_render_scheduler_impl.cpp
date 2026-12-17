@@ -85,12 +85,11 @@ int GpuServiceHost::OnRemoteRequest(
             WVLOG_I("DelegateTag received empty rsTransaction, rosenWebId = %{public}" PRIu64, rosenWebId);
             return ERR_NONE;
         }
-        Rosen::RSTransaction* raw = data.ReadParcelable<Rosen::RSTransaction>();
-        if (raw == nullptr) {
+        std::shared_ptr<Rosen::RSTransaction> rsTransaction(data.ReadParcelable<Rosen::RSTransaction>());
+        if (rsTransaction == nullptr) {
             WVLOG_E("DelegateTag unmarshall rs transaction failed");
             return ERR_INVALID_STATE;
         }
-        std::shared_ptr<Rosen::RSTransaction> rsTransaction(raw);
         auto* surfaceTransaction = reinterpret_cast<SurfaceTransaction*>(
             SurfaceControlUtils::Transaction::GetSurfaceTransactionByRosenWebId(rosenWebId));
         if (surfaceTransaction != nullptr) {
