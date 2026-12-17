@@ -152,8 +152,6 @@ private:
     int32_t InitPreviewOutput(const std::shared_ptr<VideoCaptureParamsAdapter> captureParams,
         std::shared_ptr<CameraBufferListenerAdapter> listener);
     int32_t CreateAndStartSession();
-    int32_t ErrorTypeToString(CameraErrorType errorType, std::string& errnoTypeString);
-    void ReportErrorSysEvent(CameraErrorType errorType);
     int32_t StartStreamInner(const std::string& deviceId,
         const std::shared_ptr<VideoCaptureParamsAdapter> captureParams,
         std::shared_ptr<CameraBufferListenerAdapter> listener);
@@ -178,7 +176,6 @@ private:
     bool isFlashing_ = false;
     bool isForegound_ = false;
     std::shared_ptr<CameraManagerAdapterCallback> cameraMngrCallback_;
-    std::string wantedDeviceId_;
 #endif
 };
 
