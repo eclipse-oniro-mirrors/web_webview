@@ -66,8 +66,9 @@ public:
     MOCK_METHOD1(ParseNWebLTPOConfig, void(xmlNodePtr nodePtr));
     MOCK_METHOD2(ParseDeleteConfig, void(const xmlNodePtr &rootPtr,
         std::shared_ptr<NWebEngineInitArgsImpl> initArgs));
-    MOCK_METHOD2(ParseWebConfigXml, void(const std::string& configFilePath,
-        std::shared_ptr<NWebEngineInitArgsImpl> initArgs));
+    MOCK_METHOD3(ParseWebConfigXml, void(const std::string& configFilePath,
+        std::shared_ptr<NWebEngineInitArgsImpl> initArgs,
+        WebConfigParseContext &parseContext));
 };
 
 class ApplicationContextMock : public AbilityRuntime::ApplicationContext {
@@ -78,12 +79,14 @@ public:
 class NWebConfigHelperTest : public ::testing::Test {
 protected:
     std::shared_ptr<NWebEngineInitArgsImpl> initArgs = std::make_shared<NWebEngineInitArgsImpl>();
+    NWebConfigHelper::WebConfigParseContext parseContext;
     xmlNodePtr rootElement;
     xmlNodePtr childNodePtr;
     std::unique_ptr<xmlChar[]> content;
     NWebConfigHelper &helper = NWebConfigHelper::Instance();
     void SetUp() override
     {
+        parseContext = NWebConfigHelper::WebConfigParseContext();
         rootElement = xmlNewNode(NULL, BAD_CAST "root");
         childNodePtr = xmlNewNode(NULL, BAD_CAST "child");
         int contentSize = 10;
@@ -109,7 +112,7 @@ HWTEST_F(NWebConfigHelperTest, ParseWebConfigXml_FileNotFound, TestSize.Level0)
 {
     std::string configFilePath = "nonexistent.xml";
     EXPECT_NE(initArgs, nullptr);
-    NWebConfigHelper::Instance().ParseWebConfigXml(configFilePath, initArgs);
+    NWebConfigHelper::Instance().ParseWebConfigXml(configFilePath, initArgs, parseContext);
 }
 
 /**
@@ -122,7 +125,7 @@ HWTEST_F(NWebConfigHelperTest, ParseWebConfigXml_ValidOrientationConfig, TestSiz
 {
     std::string configFilePath = "valid_orientation.xml";
     EXPECT_NE(initArgs, nullptr);
-    NWebConfigHelper::Instance().ParseWebConfigXml(configFilePath, initArgs);
+    NWebConfigHelper::Instance().ParseWebConfigXml(configFilePath, initArgs, parseContext);
 }
 
 /**
@@ -507,9 +510,8 @@ HWTEST_F(NWebConfigHelperTest,
     xmlNodePtr nodePtr = xmlNewNode(nullptr, BAD_CAST "testNode");
     EXPECT_NE(nodePtr, nullptr);
     nodePtr->type = xmlElementType::XML_COMMENT_NODE;
-    std::shared_ptr<NWebEngineInitArgsImpl> initArgs = std::make_shared<NWebEngineInitArgsImpl>();
-    NWebConfigHelper::Instance().ParseWindowOrientationConfig(nodePtr, initArgs);
-    EXPECT_EQ(initArgs->GetArgsToAdd().size(), 0);
+    NWebConfigHelper::Instance().ParseWindowOrientationConfig(nodePtr, parseContext);
+    EXPECT_TRUE(parseContext.windowOrientationValue.empty());
 }
 
 /**
@@ -523,9 +525,8 @@ HWTEST_F(NWebConfigHelperTest,
     xmlNodePtr nodePtr = xmlNewNode(nullptr, BAD_CAST "testNode");
     EXPECT_NE(nodePtr, nullptr);
     nodePtr->properties = nullptr;
-    std::shared_ptr<NWebEngineInitArgsImpl> initArgs = std::make_shared<NWebEngineInitArgsImpl>();
-    NWebConfigHelper::Instance().ParseWindowOrientationConfig(nodePtr, initArgs);
-    EXPECT_EQ(initArgs->GetArgsToAdd().size(), 0);
+    NWebConfigHelper::Instance().ParseWindowOrientationConfig(nodePtr, parseContext);
+    EXPECT_TRUE(parseContext.windowOrientationValue.empty());
 }
 
 /**
@@ -552,13 +553,8 @@ HWTEST_F(NWebConfigHelperTest,
     g_applicationContext.reset(contextMock);
     EXPECT_NE(g_applicationContext, nullptr);
 
-    std::shared_ptr<NWebEngineInitArgsImpl> initArgs = std::make_shared<NWebEngineInitArgsImpl>();
-    NWebConfigHelper::Instance().ParseWindowOrientationConfig(rootNode, initArgs);
-    const auto& args = initArgs->GetArgsToAdd();
-    if (Rosen::SceneBoardJudgement::IsSceneBoardEnabled()) {
-        EXPECT_EQ(args.size(), 1);
-        EXPECT_EQ(args.front(), "--enable-blink-features=OrientationEvent");
-    }
+    NWebConfigHelper::Instance().ParseWindowOrientationConfig(rootNode, parseContext);
+    EXPECT_EQ(parseContext.windowOrientationValue, "true");
     g_applicationContext.reset();
     EXPECT_EQ(g_applicationContext, nullptr);
     xmlFreeNode(rootNode);
@@ -588,13 +584,8 @@ HWTEST_F(NWebConfigHelperTest,
     g_applicationContext.reset(contextMock);
     EXPECT_NE(g_applicationContext, nullptr);
 
-    std::shared_ptr<NWebEngineInitArgsImpl> initArgs = std::make_shared<NWebEngineInitArgsImpl>();
-    NWebConfigHelper::Instance().ParseWindowOrientationConfig(rootNode, initArgs);
-    const auto& args = initArgs->GetArgsToAdd();
-    if (Rosen::SceneBoardJudgement::IsSceneBoardEnabled()) {
-        EXPECT_EQ(args.size(), 1);
-        EXPECT_EQ(args.front(), "--disable-blink-features=OrientationEvent");
-    }
+    NWebConfigHelper::Instance().ParseWindowOrientationConfig(rootNode, parseContext);
+    EXPECT_EQ(parseContext.windowOrientationValue, "false");
     g_applicationContext.reset();
     EXPECT_EQ(g_applicationContext, nullptr);
     xmlFreeNode(rootNode);
@@ -624,10 +615,8 @@ HWTEST_F(NWebConfigHelperTest,
     g_applicationContext.reset(contextMock);
     EXPECT_NE(g_applicationContext, nullptr);
 
-    std::shared_ptr<NWebEngineInitArgsImpl> initArgs = std::make_shared<NWebEngineInitArgsImpl>();
-    NWebConfigHelper::Instance().ParseWindowOrientationConfig(rootNode, initArgs);
-    const auto& args = initArgs->GetArgsToAdd();
-    EXPECT_EQ(args.size(), 0);
+    NWebConfigHelper::Instance().ParseWindowOrientationConfig(rootNode, parseContext);
+    EXPECT_TRUE(parseContext.windowOrientationValue.empty());
 
     g_applicationContext.reset();
     EXPECT_EQ(g_applicationContext, nullptr);
@@ -820,7 +809,7 @@ HWTEST_F(NWebConfigHelperTest, GetChildrenNode_ShouldReturnNull_WhenNodeNameIsEm
 HWTEST_F(NWebConfigHelperTest, ReadConfig_ShouldHandleInvalidNode_WhenNodeIsNull, TestSize.Level0)
 {
     rootElement->xmlChildrenNode = nullptr;
-    NWebConfigHelper::Instance().ReadConfig(rootElement, initArgs);
+    NWebConfigHelper::Instance().ReadConfig(rootElement, parseContext);
     EXPECT_EQ(initArgs->GetArgsToAdd().size(), 0);
 }
 
@@ -832,7 +821,7 @@ HWTEST_F(NWebConfigHelperTest, ReadConfig_ShouldHandleInvalidNode_WhenNodeIsNull
 HWTEST_F(NWebConfigHelperTest, ReadConfig_ShouldHandleInvalidNode_WhenNodeIsComment, TestSize.Level0)
 {
     rootElement->type = xmlElementType::XML_COMMENT_NODE;
-    NWebConfigHelper::Instance().ReadConfig(rootElement, initArgs);
+    NWebConfigHelper::Instance().ReadConfig(rootElement, parseContext);
     EXPECT_EQ(initArgs->GetArgsToAdd().size(), 0);
 }
 
@@ -847,7 +836,7 @@ HWTEST_F(NWebConfigHelperTest, ReadConfig_ShouldHandleInvalidNode_WhenChildNodeI
     xmlNodePtr childNodePtr = xmlNewNode(nullptr, BAD_CAST "child");
     rootElement->xmlChildrenNode = childNodePtr;
     childNodePtr->xmlChildrenNode = nullptr;
-    NWebConfigHelper::Instance().ReadConfig(rootElement, initArgs);
+    NWebConfigHelper::Instance().ReadConfig(rootElement, parseContext);
     EXPECT_EQ(initArgs->GetArgsToAdd().size(), 0);
 }
 
@@ -862,7 +851,7 @@ HWTEST_F(NWebConfigHelperTest, ReadConfig_ShouldHandleInvalidNode_WhenChildNodeI
     xmlNodePtr childNodePtr = xmlNewNode(nullptr, BAD_CAST "child");
     rootElement->xmlChildrenNode = childNodePtr;
     childNodePtr->type = xmlElementType::XML_COMMENT_NODE;
-    NWebConfigHelper::Instance().ReadConfig(rootElement, initArgs);
+    NWebConfigHelper::Instance().ReadConfig(rootElement, parseContext);
     EXPECT_EQ(initArgs->GetArgsToAdd().size(), 0);
 }
 
@@ -877,7 +866,7 @@ HWTEST_F(NWebConfigHelperTest, ReadConfig_ShouldHandleInvalidNode_WhenContentIsN
     xmlNodePtr childNodePtr = xmlNewNode(nullptr, BAD_CAST "child");
     rootElement->xmlChildrenNode = childNodePtr;
     childNodePtr->xmlChildrenNode = nullptr;
-    NWebConfigHelper::Instance().ReadConfig(rootElement, initArgs);
+    NWebConfigHelper::Instance().ReadConfig(rootElement, parseContext);
     EXPECT_EQ(initArgs->GetArgsToAdd().size(), 0);
 }
 
@@ -893,7 +882,7 @@ HWTEST_F(NWebConfigHelperTest, ReadConfig_ShouldHandleValidNode_WhenContentIsVal
     rootElement->content = (xmlChar *)"valid_content";
     rootElement->type = XML_TEXT_NODE;
     childNodePtr->xmlChildrenNode = nullptr;
-    NWebConfigHelper::Instance().ReadConfig(rootElement, initArgs);
+    NWebConfigHelper::Instance().ReadConfig(rootElement, parseContext);
     EXPECT_EQ(initArgs->GetArgsToAdd().size(), 0);
 }
 
@@ -1191,7 +1180,7 @@ HWTEST_F(NWebConfigHelperTest, NWebConfigHelper_ParseWebConfigXml_LoadUrlConfig_
     fclose(file);
 
     NWebConfigHelper::Instance().loadUrlStrategy_ = 100;
-    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs);
+    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs, parseContext);
 
     EXPECT_EQ(NWebConfigHelper::Instance().loadUrlStrategy_, 7);
 
@@ -1227,7 +1216,7 @@ HWTEST_F(NWebConfigHelperTest, NWebConfigHelper_ParseWebConfigXml_LoadUrlConfig_
     fclose(file);
 
     NWebConfigHelper::Instance().loadUrlStrategy_ = 100;
-    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs);
+    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs, parseContext);
 
     // loadUrlStrategy_ should remain unchanged when load_url_config node is absent
     EXPECT_EQ(NWebConfigHelper::Instance().loadUrlStrategy_, 100);
@@ -1261,7 +1250,7 @@ HWTEST_F(NWebConfigHelperTest, NWebConfigHelper_ParseWebConfigXml_LoadUrlConfig_
     fclose(file);
 
     NWebConfigHelper::Instance().loadUrlStrategy_ = 100;
-    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs);
+    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs, parseContext);
 
     // loadUrlStrategy_ should remain unchanged when load_url_config is empty
     EXPECT_EQ(NWebConfigHelper::Instance().loadUrlStrategy_, 100);
@@ -1297,7 +1286,7 @@ HWTEST_F(NWebConfigHelperTest, NWebConfigHelper_ParseWebConfigXml_LoadUrlConfig_
     fclose(file);
 
     NWebConfigHelper::Instance().loadUrlStrategy_ = 100;
-    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs);
+    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs, parseContext);
 
     // Should skip comment and parse the valid node
     EXPECT_EQ(NWebConfigHelper::Instance().loadUrlStrategy_, 2);
@@ -1446,7 +1435,7 @@ HWTEST_F(NWebConfigHelperTest, NWebConfigHelper_ParseWebConfigXml_LTPOIntConfig_
     fclose(file);
 
     NWebConfigHelper::Instance().ltpoIntConfig_.clear();
-    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs);
+    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs, parseContext);
 
     EXPECT_EQ(NWebConfigHelper::Instance().ltpoIntConfig_["throttle_strategy"], 3);
     EXPECT_EQ(NWebConfigHelper::Instance().ltpoIntConfig_["throttle_timeout"], 5000);
@@ -1484,7 +1473,7 @@ HWTEST_F(NWebConfigHelperTest, NWebConfigHelper_ParseWebConfigXml_LTPOIntConfig_
 
     NWebConfigHelper::Instance().ltpoIntConfig_.clear();
     NWebConfigHelper::Instance().ltpoStrategy_ = 0;
-    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs);
+    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs, parseContext);
 
     EXPECT_EQ(NWebConfigHelper::Instance().ltpoStrategy_, 4);
     EXPECT_EQ(NWebConfigHelper::Instance().ltpoIntConfig_["throttle_strategy"], 2);
@@ -1719,7 +1708,7 @@ HWTEST_F(NWebConfigHelperTest, NWebConfigHelper_ParseWebConfigXml_PartialDrawCon
     fclose(file);
 
     NWebConfigHelper::Instance().partialDraw_ = "none";
-    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs);
+    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs, parseContext);
 
     EXPECT_EQ(NWebConfigHelper::Instance().partialDraw_, "single");
 
@@ -1752,7 +1741,7 @@ HWTEST_F(NWebConfigHelperTest, NWebConfigHelper_ParseWebConfigXml_PartialDrawCon
     fclose(file);
 
     NWebConfigHelper::Instance().partialDraw_ = "single";
-    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs);
+    NWebConfigHelper::Instance().ParseWebConfigXml(tempConfigPath, initArgs, parseContext);
 
     // Invalid value fallback to none
     EXPECT_EQ(NWebConfigHelper::Instance().partialDraw_, "none");
@@ -1760,5 +1749,171 @@ HWTEST_F(NWebConfigHelperTest, NWebConfigHelper_ParseWebConfigXml_PartialDrawCon
     remove(tempConfigPath.c_str());
     xmlFreeDoc(doc);
 }
+
+static std::string WriteTempXmlFile(const std::string &fileName, const std::string &content)
+{
+    std::string path = "/data/local/tmp/" + fileName;
+    FILE *fp = fopen(path.c_str(), "w");
+    if (fp == nullptr) {
+        return "";
+    }
+    size_t written = fwrite(content.c_str(), 1, content.size(), fp);
+    int closeRet = fclose(fp);
+    if (written != content.size() || closeRet != 0) {
+        return "";
+    }
+    return path;
+}
+
+static void SetMockApplicationContextBundleName(const std::string &bundleName)
+{
+    ApplicationContextMock *contextMock = new ApplicationContextMock();
+    ASSERT_NE(contextMock, nullptr);
+    EXPECT_CALL(*contextMock, GetBundleName()).WillRepeatedly(::testing::Return(bundleName));
+    g_applicationContext.reset(contextMock);
+}
+
+/**
+ * @tc.name: NWebConfigHelper_ReadConfig_EmptyValueOverwritesPrevious
+ * @tc.desc: A later layer's value replaces the earlier one, including an empty mapped value.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(NWebConfigHelperTest, NWebConfigHelper_ReadConfig_EmptyValueOverwritesPrevious, TestSize.Level1)
+{
+    const char *lowXml = "<initConfig>"
+        "<mediaConfig><backgroundMediaShouldSuspend>false</backgroundMediaShouldSuspend></mediaConfig>"
+        "</initConfig>";
+    xmlDocPtr lowDoc = xmlReadMemory(lowXml, strlen(lowXml), nullptr, nullptr, XML_PARSE_NOBLANKS);
+    ASSERT_NE(lowDoc, nullptr);
+    xmlNodePtr lowRoot = xmlDocGetRootElement(lowDoc);
+    ASSERT_NE(lowRoot, nullptr);
+    NWebConfigHelper::Instance().ReadConfig(lowRoot, parseContext);
+    ASSERT_EQ(parseContext.initConfigValues.count("mediaConfig/backgroundMediaShouldSuspend"), 1U);
+    EXPECT_EQ(parseContext.initConfigValues["mediaConfig/backgroundMediaShouldSuspend"],
+        "--disable-background-media-suspend");
+
+    const char *highXml = "<initConfig>"
+        "<mediaConfig><backgroundMediaShouldSuspend>true</backgroundMediaShouldSuspend></mediaConfig>"
+        "</initConfig>";
+    xmlDocPtr highDoc = xmlReadMemory(highXml, strlen(highXml), nullptr, nullptr, XML_PARSE_NOBLANKS);
+    ASSERT_NE(highDoc, nullptr);
+    xmlNodePtr highRoot = xmlDocGetRootElement(highDoc);
+    ASSERT_NE(highRoot, nullptr);
+    NWebConfigHelper::Instance().ReadConfig(highRoot, parseContext);
+    EXPECT_EQ(parseContext.initConfigValues["mediaConfig/backgroundMediaShouldSuspend"], "");
+
+    xmlFreeDoc(lowDoc);
+    xmlFreeDoc(highDoc);
+}
+
+/**
+ * @tc.name: NWebConfigHelper_AddInitConfigArgs_SkipEmpty
+ * @tc.desc: Empty mapped values are not added as launch args.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(NWebConfigHelperTest, NWebConfigHelper_AddInitConfigArgs_SkipEmpty, TestSize.Level1)
+{
+    parseContext.initConfigValues["renderConfig/renderProcessCount"] = "--renderer-process-limit=5";
+    parseContext.initConfigValues["mediaConfig/backgroundMediaShouldSuspend"] = "";
+    NWebConfigHelper::Instance().AddInitConfigArgs(initArgs, parseContext);
+    const auto &args = initArgs->GetArgsToAdd();
+    ASSERT_EQ(args.size(), 1U);
+    EXPECT_EQ(args.front(), "--renderer-process-limit=5");
+}
+
+/**
+ * @tc.name: NWebConfigHelper_AddWindowOrientationArg_MutuallyExclusive
+ * @tc.desc: The final orientation value produces exactly one exclusive switch.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(NWebConfigHelperTest, NWebConfigHelper_AddWindowOrientationArg_MutuallyExclusive, TestSize.Level1)
+{
+    parseContext.windowOrientationValue = "true";
+    NWebConfigHelper::Instance().AddWindowOrientationArg(initArgs, parseContext);
+    const auto &enableArgs = initArgs->GetArgsToAdd();
+    ASSERT_EQ(enableArgs.size(), 1U);
+    EXPECT_EQ(enableArgs.front(), "--enable-blink-features=OrientationEvent");
+
+    initArgs = std::make_shared<NWebEngineInitArgsImpl>();
+    parseContext.windowOrientationValue = "false";
+    NWebConfigHelper::Instance().AddWindowOrientationArg(initArgs, parseContext);
+    const auto &disableArgs = initArgs->GetArgsToAdd();
+    ASSERT_EQ(disableArgs.size(), 1U);
+    EXPECT_EQ(disableArgs.front(), "--disable-blink-features=OrientationEvent");
+
+    initArgs = std::make_shared<NWebEngineInitArgsImpl>();
+    parseContext.windowOrientationValue = "";
+    NWebConfigHelper::Instance().AddWindowOrientationArg(initArgs, parseContext);
+    EXPECT_TRUE(initArgs->GetArgsToAdd().empty());
+
+    parseContext.windowOrientationValue = "invalidValue";
+    NWebConfigHelper::Instance().AddWindowOrientationArg(initArgs, parseContext);
+    EXPECT_TRUE(initArgs->GetArgsToAdd().empty());
+}
+
+/**
+ * @tc.name: NWebConfigHelper_ParseWebConfigXml_MultiLayerOverwrite_EndToEnd
+ * @tc.desc: High layer overrides low layer for both init args and orientation final value.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(NWebConfigHelperTest,
+    NWebConfigHelper_ParseWebConfigXml_MultiLayerOverwrite_EndToEnd, TestSize.Level1)
+{
+    const std::string lowXml = "<WEB><initConfig>"
+        "<renderConfig><renderProcessCount>80</renderProcessCount></renderConfig>"
+        "<mediaConfig><backgroundMediaShouldSuspend>false</backgroundMediaShouldSuspend></mediaConfig>"
+        "</initConfig>"
+        "<window_orientation_config>"
+        "<bundle bundle_name=\"testBundleName\" enable_window_orientation=\"false\"/>"
+        "</window_orientation_config></WEB>";
+    const std::string highXml = "<WEB><initConfig>"
+        "<renderConfig><renderProcessCount>5</renderProcessCount></renderConfig>"
+        "<mediaConfig><backgroundMediaShouldSuspend>true</backgroundMediaShouldSuspend></mediaConfig>"
+        "</initConfig>"
+        "<window_orientation_config>"
+        "<bundle bundle_name=\"*\" enable_window_orientation=\"true\"/>"
+        "</window_orientation_config></WEB>";
+    std::string lowPath = WriteTempXmlFile("nweb_config_low.xml", lowXml);
+    std::string highPath = WriteTempXmlFile("nweb_config_high.xml", highXml);
+    ASSERT_FALSE(lowPath.empty());
+    ASSERT_FALSE(highPath.empty());
+
+    SetMockApplicationContextBundleName("testBundleName");
+
+    NWebConfigHelper::Instance().ParseWebConfigXml(lowPath, initArgs, parseContext);
+    NWebConfigHelper::Instance().ParseWebConfigXml(highPath, initArgs, parseContext);
+
+    EXPECT_EQ(parseContext.initConfigValues["renderConfig/renderProcessCount"], "--renderer-process-limit=5");
+    EXPECT_EQ(parseContext.initConfigValues["mediaConfig/backgroundMediaShouldSuspend"], "");
+    EXPECT_EQ(parseContext.windowOrientationValue, "true");
+
+    NWebConfigHelper::Instance().AddInitConfigArgs(initArgs, parseContext);
+    NWebConfigHelper::Instance().AddWindowOrientationArg(initArgs, parseContext);
+    const auto &args = initArgs->GetArgsToAdd();
+    ASSERT_EQ(args.size(), 2U);
+    int enableCnt = 0;
+    int disableCnt = 0;
+    for (const auto &arg : args) {
+        if (arg == "--enable-blink-features=OrientationEvent") {
+            enableCnt++;
+        }
+        if (arg == "--disable-blink-features=OrientationEvent") {
+            disableCnt++;
+        }
+        EXPECT_NE(arg, "--renderer-process-limit=80");
+        EXPECT_NE(arg, "--disable-background-media-suspend");
+    }
+    EXPECT_EQ(enableCnt, 1);
+    EXPECT_EQ(disableCnt, 0);
+
+    g_applicationContext.reset();
+    remove(lowPath.c_str());
+    remove(highPath.c_str());
+}
+
 } // NWebConfig
 } // OHOS```
