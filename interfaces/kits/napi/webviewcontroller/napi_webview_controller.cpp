@@ -3295,33 +3295,41 @@ napi_value NapiWebviewController::SetNavigationEntryUserData(napi_env env, napi_
 
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_TWO) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "two"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "two");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     std::string key;
     if (!NapiParseUtils::ParseString(env, argv[INTEGER_ZERO], key)) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "key", "string"));
+        const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "key", "string");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     std::string value;
     if (!NapiParseUtils::ParseString(env, argv[INTEGER_ONE], value)) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "value", "string"));
+        const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "value", "string");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     WebviewController *webviewController = nullptr;
     napi_status status = napi_unwrap(env, thisVar, (void **)&webviewController);
     if ((!webviewController) || (status != napi_ok) || !webviewController->IsInit()) {
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
         return result;
     }
     ErrCode ret = webviewController->SetNavigationEntryUserData(key, value);
     if (ret != NO_ERROR) {
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(ret).c_str(), ret);
         BusinessError::ThrowErrorByErrcode(env, ret);
     }
     return result;
@@ -3336,21 +3344,26 @@ napi_value NapiWebviewController::GetNavigationEntryUserData(napi_env env, napi_
 
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_ONE) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     std::string key;
     if (!NapiParseUtils::ParseString(env, argv[INTEGER_ZERO], key)) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "key", "string"));
+        const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "key", "string");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     WebviewController *webviewController = nullptr;
     napi_status status = napi_unwrap(env, thisVar, (void **)&webviewController);
     if ((!webviewController) || (status != napi_ok) || !webviewController->IsInit()) {
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
         return result;
     }
@@ -3358,6 +3371,8 @@ napi_value NapiWebviewController::GetNavigationEntryUserData(napi_env env, napi_
     std::string value;
     ErrCode ret = webviewController->GetNavigationEntryUserData(key, value);
     if (ret != NO_ERROR) {
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(ret).c_str(), ret);
         BusinessError::ThrowErrorByErrcode(env, ret);
         return result;
     }
@@ -3375,26 +3390,33 @@ napi_value NapiWebviewController::RemoveNavigationEntryUserData(napi_env env, na
 
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_ONE) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     std::string key;
     if (!NapiParseUtils::ParseString(env, argv[INTEGER_ZERO], key)) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "key", "string"));
+        const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "key", "string");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     WebviewController *webviewController = nullptr;
     napi_status status = napi_unwrap(env, thisVar, (void **)&webviewController);
     if ((!webviewController) || (status != napi_ok) || !webviewController->IsInit()) {
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
         return result;
     }
     ErrCode ret = webviewController->RemoveNavigationEntryUserData(key);
     if (ret != NO_ERROR) {
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(ret).c_str(), ret);
         BusinessError::ThrowErrorByErrcode(env, ret);
     }
     return result;
@@ -3410,14 +3432,18 @@ napi_value NapiWebviewController::SetNavigationThrottle(napi_env env, napi_callb
 
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_ONE) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     WebviewController *webviewController = nullptr;
     napi_status status = napi_unwrap(env, thisVar, reinterpret_cast<void **>(&webviewController));
     if ((!webviewController) || (status != napi_ok) || !webviewController->IsInit()) {
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
         return result;
     }
@@ -3427,9 +3453,10 @@ napi_value NapiWebviewController::SetNavigationThrottle(napi_env env, napi_callb
         napi_valuetype valueType = napi_undefined;
         NAPI_CALL(env, napi_typeof(env, argv[INTEGER_ZERO], &valueType));
         if (valueType != napi_object) {
-            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-                NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR,
-                                        "throttle", "NavigationThrottle"));
+            const std::string errMsg = NWebError::FormatString(
+                ParamCheckErrorMsgTemplate::TYPE_ERROR, "throttle", "NavigationThrottle");
+            WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
             return result;
         }
         handler = NapiNavigationThrottle::CreateHandler(env, argv[INTEGER_ZERO],
@@ -3441,6 +3468,8 @@ napi_value NapiWebviewController::SetNavigationThrottle(napi_env env, napi_callb
     }
     ErrCode ret = webviewController->SetNavigationThrottle(handler);
     if (ret != NO_ERROR) {
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(ret).c_str(), ret);
         BusinessError::ThrowErrorByErrcode(env, ret);
     }
     return result;
@@ -3745,27 +3774,33 @@ napi_value NapiWebviewController::LoadUrl(napi_env env, napi_callback_info info)
     napi_value argv[INTEGER_TWO];
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if ((argc != INTEGER_ONE) && (argc != INTEGER_TWO)) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_TWO, "one", "two"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_TWO, "one", "two");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
     WebviewController *webviewController = nullptr;
     napi_status status = napi_unwrap(env, thisVar, (void **)&webviewController);
     if ((!webviewController) || (status != napi_ok) || !webviewController->IsInit()) {
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
         return nullptr;
     }
     napi_valuetype webSrcType;
     napi_typeof(env, argv[INTEGER_ZERO], &webSrcType);
     if (webSrcType != napi_string && webSrcType != napi_object) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_TYPE_INVALID, "url"));
+        const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_TYPE_INVALID, "url");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
     std::string webSrc;
     if (!webviewController->ParseUrl(env, argv[INTEGER_ZERO], webSrc)) {
-        BusinessError::ThrowErrorByErrcode(env, INVALID_URL,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::URL_INVALID));
+        const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::URL_INVALID);
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::INVALID_URL);
+        BusinessError::ThrowErrorByErrcode(env, INVALID_URL, errMsg);
         return nullptr;
     }
     if (argc == INTEGER_ONE) {
@@ -3775,9 +3810,11 @@ napi_value NapiWebviewController::LoadUrl(napi_env env, napi_callback_info info)
                 return nullptr;
             }
             if (ret == NWebError::INVALID_URL) {
-                BusinessError::ThrowErrorByErrcode(env, INVALID_URL,
-                    NWebError::FormatString(ParamCheckErrorMsgTemplate::URL_INVALID));
+                const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::URL_INVALID);
+                WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::INVALID_URL);
+                BusinessError::ThrowErrorByErrcode(env, INVALID_URL, errMsg);
             } else {
+                WVLOG_E("%{public}s errorcode %{public}d", GetErrMsgByErrCode(ret).c_str(), ret);
                 BusinessError::ThrowErrorByErrcode(env, ret);
             }
             return nullptr;
@@ -3819,7 +3856,10 @@ napi_value NapiWebviewController::LoadUrlWithHttpHeaders(napi_env env, napi_call
             httpHeaders[key] = value;
         }
     } else {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "headers", "Array<WebHeader>");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
 
@@ -3830,9 +3870,13 @@ napi_value NapiWebviewController::LoadUrlWithHttpHeaders(napi_env env, napi_call
             return nullptr;
         }
         if (ret == NWebError::INVALID_URL) {
-            BusinessError::ThrowErrorByErrcode(env, INVALID_URL,
-                NWebError::FormatString(ParamCheckErrorMsgTemplate::URL_INVALID));
+            const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::URL_INVALID);
+            WVLOG_E("%{public}s errorcode %{public}d",
+                errMsg.c_str(), NWebError::INVALID_URL);
+            BusinessError::ThrowErrorByErrcode(env, INVALID_URL, errMsg);
         } else {
+            WVLOG_E("%{public}s errorcode %{public}d",
+                GetErrMsgByErrCode(ret).c_str(), ret);
             BusinessError::ThrowErrorByErrcode(env, ret);
         }
         return nullptr;
@@ -4245,8 +4289,10 @@ napi_value NapiWebviewController::RunJS(napi_env env, napi_callback_info info, b
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
 
     if (argc != argcPromise && argc != argcCallback) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "two"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_TWO, "one", "two");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
@@ -4255,8 +4301,10 @@ napi_value NapiWebviewController::RunJS(napi_env env, napi_callback_info info, b
         napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
         napi_typeof(env, argv[argcCallback - 1], &valueType);
         if (valueType != napi_function) {
-            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-                NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "callback", "function"));
+            const std::string errMsg =
+                NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "callback", "function");
+            WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
             return result;
         }
     }
@@ -4276,8 +4324,9 @@ napi_value NapiWebviewController::RunJS(napi_env env, napi_callback_info info, b
     bool parseResult = (valueType == napi_string) ? NapiParseUtils::ParseString(env, argv[INTEGER_ZERO], script) :
         NapiParseUtils::ParseArrayBuffer(env, argv[INTEGER_ZERO], script);
     if (!parseResult) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "script", "string"));
+        const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "script", "string");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
     return RunJavaScriptInternal(env, info, script, extention);
@@ -4347,6 +4396,8 @@ napi_value NapiWebviewController::RunJavaScriptInternal(napi_env env, napi_callb
     napi_unwrap(env, thisVar, (void **)&webviewController);
 
     if (!webviewController || !webviewController->IsInit()) {
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
         return result;
     }
@@ -4398,6 +4449,8 @@ napi_value NapiWebviewController::RunJSBackToOriginal(napi_env env, napi_callbac
     bool parseResult = (valueType == napi_string) ? NapiParseUtils::ParseString(env, argv, script) :
         NapiParseUtils::ParseArrayBuffer(env, argv, script);
     if (!parseResult) {
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(PARAM_CHECK_ERROR).c_str(), NWebError::PARAM_CHECK_ERROR);
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
         return result;
     }
@@ -4428,6 +4481,8 @@ napi_value NapiWebviewController::RunJavaScriptInternalExt(napi_env env, napi_ca
     napi_unwrap(env, thisVar, (void **)&webviewController);
 
     if (!webviewController || !webviewController->IsInit()) {
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         close(fd);
         usedFd_--;
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
@@ -5165,23 +5220,28 @@ napi_value NapiWebviewController::CustomizeSchemes(napi_env env, napi_callback_i
     napi_value argv[INTEGER_TWO];
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if ((argc != INTEGER_ONE) && (argc != INTEGER_TWO)) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_TWO, "one", "two"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_TWO, "one", "two");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
     napi_value array = argv[INTEGER_ZERO];
     bool isArray = false;
     napi_is_array(env, array, &isArray);
     if (!isArray) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "schemes", "array"));
+        const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "schemes", "array");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
     
     bool lazyInitWebEngine = false;
     if (argc == INTEGER_TWO && !NapiParseUtils::ParseBoolean(env, argv[INTEGER_ONE], lazyInitWebEngine)) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "lazyInitWebEngine", "boolean"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "lazyInitWebEngine", "boolean");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
 
@@ -5191,10 +5251,14 @@ napi_value NapiWebviewController::CustomizeSchemes(napi_env env, napi_callback_i
         return result;
     }
     if (registerResult == PARAM_CHECK_ERROR) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "schemeName", "string"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "schemeName", "string");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
+    WVLOG_E("%{public}s errorcode %{public}d",
+        GetErrMsgByErrCode(REGISTER_CUSTOM_SCHEME_FAILED).c_str(), NWebError::REGISTER_CUSTOM_SCHEME_FAILED);
     BusinessError::ThrowErrorByErrcode(env, REGISTER_CUSTOM_SCHEME_FAILED);
     return nullptr;
 }
@@ -7243,22 +7307,27 @@ napi_value NapiWebviewController::SetWebSiteConfigCallback(napi_env env, napi_ca
     napi_value argv[INTEGER_ONE];
     napi_get_cb_info(env, info, &argc, argv, &value, nullptr);
     if (argc != INTEGER_ONE) {
-        WVLOG_E("arg count %{public}zu is not equal to 1", argc);
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
 
     napi_valuetype valueType = napi_undefined;
     napi_typeof(env, argv[INTEGER_ZERO], &valueType);
     if (valueType != napi_function && valueType != napi_null) {
-        WVLOG_E("arg type is invalid");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "callback", "function | null");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
 
     WebviewController* webviewController = GetWebviewController(env, info);
     if (!webviewController || !webviewController->IsInit()) {
-        WVLOG_E("webview controller is null or not init");
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
         return nullptr;
     }
@@ -7275,8 +7344,10 @@ napi_value NapiWebviewController::SetWebSiteConfigCallback(napi_env env, napi_ca
     napi_ref callback = nullptr;
     napi_status status = napi_create_reference(env, argv[INTEGER_ZERO], INTEGER_ONE, &callback);
     if (status != napi_ok || !callback) {
-        WVLOG_E("failed to create reference for callback");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_DETAIL_ERROR_MSG,
+            "Failed to create the reference for the callback");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
 
@@ -7296,16 +7367,20 @@ napi_value NapiWebviewController::SetGlobalWebSiteConfigCallback(napi_env env, n
     napi_value argv[INTEGER_ONE] = { 0 };
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_ONE) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     napi_valuetype valueType = napi_undefined;
     napi_typeof(env, argv[INTEGER_ZERO], &valueType);
     if (valueType != napi_function && valueType != napi_null) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "callback", "function | null"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "callback", "function | null");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
@@ -7318,8 +7393,10 @@ napi_value NapiWebviewController::SetGlobalWebSiteConfigCallback(napi_env env, n
     napi_ref callback = nullptr;
     napi_status status = napi_create_reference(env, argv[INTEGER_ZERO], INTEGER_ONE, &callback);
     if (status != napi_ok || !callback) {
-        WVLOG_E("failed to create reference for global callback");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_DETAIL_ERROR_MSG,
+            "Failed to create the reference for the global callback");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
@@ -8277,14 +8354,17 @@ napi_value NapiWebviewController::SetPathAllowingUniversalAccess(
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     WebviewController *webviewController = GetWebviewController(env, info);
     if (!webviewController) {
-        WVLOG_E("SetPathAllowingUniversalAccess init webview controller error.");
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         return result;
     }
     bool isArray = false;
     NAPI_CALL(env, napi_is_array(env, argv[INTEGER_ZERO], &isArray));
     if (!isArray) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "pathList", "Array<string>"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "pathList", "Array<string>");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
     std::vector<std::string> pathList;
@@ -8295,11 +8375,15 @@ napi_value NapiWebviewController::SetPathAllowingUniversalAccess(
         napi_get_element(env, argv[INTEGER_ZERO], i, &pathItem);
         std::string path;
         if (!NapiParseUtils::ParseString(env, pathItem, path)) {
-            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-                NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "pathList", "Array<string>"));
+            const std::string errMsg =
+                NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "pathList", "Array<string>");
+            WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
             return result;
         }
         if (path.empty()) {
+            WVLOG_E("BusinessError 401: Parameter error. Path is empty, errorcode %{public}d",
+                NWebError::PARAM_CHECK_ERROR);
             BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
                 NWebError::FormatString("BusinessError 401: Parameter error. Path: '%s' is invalid", path.c_str()));
             return result;
@@ -8309,7 +8393,8 @@ napi_value NapiWebviewController::SetPathAllowingUniversalAccess(
     std::string errorPath;
     webviewController->SetPathAllowingUniversalAccess(pathList, errorPath);
     if (!errorPath.empty()) {
-        WVLOG_E("%{public}s is invalid.", errorPath.c_str());
+        WVLOG_E("BusinessError 401: Parameter error. Path is invalid, errorcode %{public}d",
+            NWebError::PARAM_CHECK_ERROR);
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString("BusinessError 401: Parameter error. Path: '%s' is invalid", errorPath.c_str()));
     }
@@ -9199,27 +9284,34 @@ napi_value NapiWebviewController::SetAutoReloadEnabled(napi_env env, napi_callba
     NAPI_CALL(env, napi_get_undefined(env, &result));
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_ONE) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one"));
+        const std::string errMsg =
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     bool autoReloadEnabled = false;
     if (!NapiParseUtils::ParseBoolean(env, argv[0], autoReloadEnabled)) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "enable", "boolean"));
+        const std::string errMsg = NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "enable", "boolean");
+        WVLOG_E("%{public}s errorcode %{public}d", errMsg.c_str(), NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
 
     WebviewController *controller = nullptr;
     napi_status status = napi_unwrap(env, thisVar, (void **)&controller);
     if ((!controller) || (status != napi_ok) || !controller->IsInit()) {
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
         return nullptr;
     }
 
     ErrCode ret = controller->SetAutoReloadEnabled(autoReloadEnabled);
     if (ret != NO_ERROR) {
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(ret).c_str(), ret);
         BusinessError::ThrowErrorByErrcode(env, ret);
         return nullptr;
     }
@@ -9239,6 +9331,8 @@ napi_value NapiWebviewController::IsAutoReloadEnabled(napi_env env, napi_callbac
     WVLOG_D("IsAutoReloadEnabled start");
     WebviewController *controller = GetWebviewController(env, info);
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("%{public}s errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
         return nullptr;
     }
