@@ -1,0 +1,88 @@
+# Copyright (c) 2026 Huawei Device Co., Ltd.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Version script for libohweb.so: a whitelist only.
+#
+# libohweb.so is the NDK library of ArkWeb. Its ABI is the C interface declared
+# in the ndk headers (native_interface_arkweb.h, arkweb_interface.h,
+# arkweb_scheme_handler.h, native_arkweb_utils.h) together with the symbol list
+# registered in libohweb.ndk.json, so those C functions stay global. The few
+# C++ entries below are the ones emitted by this library for the same public
+# callbacks. Everything else is hidden by "local: *;".
+#
+# Keep this list complete and keep it in sync with libohweb.ndk.json: an entry
+# that is dropped from the whitelist makes the NDK symbol check of the build
+# fail, and a C API that is missing here shows up as an undefined symbol when
+# applications link against libohweb.so.
+
+{
+  global:
+    # CFI cross-DSO check function inserted by the toolchain.
+    __cfi_check;
+
+    # Toolchain DSO lifecycle entry points.
+    _init;
+    _fini;
+
+    # OH_NativeArkWeb_* (native_interface_arkweb.h).
+    OH_NativeArkWeb_*;
+
+    # OH_ArkWeb_* (arkweb_interface.h / arkweb_scheme_handler.h).
+    OH_ArkWeb_*;
+
+    # OH_ArkWebCookieManager_*.
+    OH_ArkWebCookieManager_*;
+
+    # OH_ArkWebErrorInfo_*.
+    OH_ArkWebErrorInfo_*;
+
+    # OH_ArkWebHttpBodyStream_*.
+    OH_ArkWebHttpBodyStream_*;
+
+    # OH_ArkWebRequestHeaderList_*.
+    OH_ArkWebRequestHeaderList_*;
+
+    # OH_ArkWebResourceHandler_*.
+    OH_ArkWebResourceHandler_*;
+
+    # OH_ArkWebResourceRequest_*.
+    OH_ArkWebResourceRequest_*;
+
+    # OH_ArkWebResponse_*.
+    OH_ArkWebResponse_*;
+
+    # OH_ArkWebSchemeHandler_*.
+    OH_ArkWebSchemeHandler_*;
+
+    # OH_ArkWebServiceWorker_*.
+    OH_ArkWebServiceWorker_*;
+
+    # *NativeJavaScriptExecuteCallback*.
+    *NativeJavaScriptExecuteCallback*;
+
+    # *NWebSaveCookieCallbackImpl*.
+    *NWebSaveCookieCallbackImpl*;
+    
+    # *OH_NativeArkWeb_*.
+    *OH_NativeArkWeb_*;
+
+    _Z25PostFetchCookieToUIThreadPKcbbbPFv16ArkWeb_ErrorCodePcE;
+
+    # Test-only entry points kept for the arkweb test libraries.
+    DestroySchemeHandlerApiForTest;
+    SetSchemeHandlerApiForTest;
+    OH_ArkWeb_DestroyGlobalPointersForTest;
+
+  local:
+    *;
+};
