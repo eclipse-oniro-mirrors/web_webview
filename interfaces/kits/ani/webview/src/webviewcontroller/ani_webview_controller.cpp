@@ -8151,6 +8151,8 @@ static ani_string GetLastPostMessageUrl(ani_env *env, ani_object object)
 
     auto* controller = reinterpret_cast<WebviewController *>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("GetLastPostMessageUrl failed: %{public}s, errorcode %{public}d",
+            GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
         return lastPostMessageUrl;
     }
