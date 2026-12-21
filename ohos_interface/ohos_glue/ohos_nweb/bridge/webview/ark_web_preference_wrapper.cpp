@@ -702,4 +702,11 @@ bool ArkWebPreferenceWrapper::IsVisitedLinkPersistEnabled()
     }
     return false;
 }
+
+void ArkWebPreferenceWrapper::SetSmartEdgeState(bool state)
+{
+    if (ark_web_preference_) {
+        ark_web_preference_->SetSmartEdgeState(state);
+    }
+}
 } // namespace OHOS::ArkWeb
