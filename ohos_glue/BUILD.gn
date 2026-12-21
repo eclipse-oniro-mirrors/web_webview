@@ -1368,6 +1368,7 @@ ohos_shared_library("ohos_nweb_glue_source") {
 }
 
 ohos_shared_library("ohos_adapter_glue_source") {
+  version_script = "libohos_adapter_glue_source.map"
   branch_protector_ret = "pac_ret"
 
   sanitize = {

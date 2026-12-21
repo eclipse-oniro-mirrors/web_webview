@@ -1,0 +1,68 @@
+/*
+ * Version script for libohos_adapter_glue_source.z.so (whitelist mode, converged
+ * with ArkWebCore.hap evidence)
+ *
+ * Evidence:
+ *  1. None of the 5 engine .so files in ArkWebCore.hap depends on this SO via
+ *     DT_NEEDED; the engine resolves symbols at runtime by name (dlsym / global
+ *     scope lookup);
+ *  2. libarkweb_engine.so contains only the 18 exported symbol names listed below;
+ *  3. libarkweb_core_loader.z.so is the only binary that links this SO explicitly,
+ *     referencing a single C++ symbol: ArkResSchedClientAdapter::ReportNWebCreate;
+ *  4. cfi_cross_dso is enabled for this target, so __cfi_check must be exported.
+ *
+ * Notes:
+ *  - All remaining exports have no consumer in this build output, ArkWebCore.hap,
+ *    or the system out tree, and are converged to local.
+ *  - _init/_fini are not runtime interfaces and are not kept global.
+ *  - tests/unittest/webview instantiates ArkWeb adapter classes directly; round 4
+ *    added ArkHiSysEventAdapterImpl ctors (C1/C2) and
+ *    ArkWebAdapterWebviewBridgeHelper::GetInstance.
+ *  - Round 5 scanned dlsym string literals in the src/arkweb engine sources and
+ *    added ashmem, non-pids RequestBackgroundRunning and paste new_record1/2
+ *    (4 entries in total). Final export count: 27 (3433 before governance).
+ */
+{
+  global:
+    /* cross-DSO CFI entry */
+    __cfi_check;
+
+    /* dlsym literals proven in engine sources (src/arkweb ctocpp, round 5) */
+    ark_ashmem_adapter_ashmem_create_static;
+    ark_background_task_adapter_request_background_running_static;
+    ark_paste_data_record_adapter_new_record1_static;
+    ark_paste_data_record_adapter_new_record2_static;
+
+    /* Runtime entries of ArkWebCore.hap engine (proven by libarkweb_engine.so strings) */
+    ark_background_task_adapter_request_background_running_with_render_pids_static;
+    ark_location_instance_get_instance_static;
+    ark_ohos_adapter_helper_get_instance_static;
+    ark_res_sched_client_adapter_report_audio_data_static;
+    ark_res_sched_client_adapter_report_key_thread_static;
+    ark_res_sched_client_adapter_report_nweb_init_static;
+    ark_res_sched_client_adapter_report_nweb_preload_render_process_static;
+    ark_res_sched_client_adapter_report_preload_nweb_create_static;
+    ark_res_sched_client_adapter_report_process_in_use_static;
+    ark_res_sched_client_adapter_report_render_process_status_static;
+    ark_res_sched_client_adapter_report_scene_static;
+    ark_res_sched_client_adapter_report_screen_capture_static;
+    ark_res_sched_client_adapter_report_site_isolation_mode_static;
+    ark_res_sched_client_adapter_report_subwindow_call_static;
+    ark_res_sched_client_adapter_report_video_playing_static;
+    ark_res_sched_client_adapter_report_window_id_static;
+    ark_res_sched_client_adapter_report_window_status_static;
+    ark_web_adapter_webview_check_func_static;
+
+    /* Sole link-time reference from libarkweb_core_loader.z.so */
+    _ZN4OHOS6ArkWeb24ArkResSchedClientAdapter16ReportNWebCreateEiiRK12ArkWebString;
+
+    /* Link-time consumers from tests/unittest/webview (round 4) */
+    _ZN4OHOS6ArkWeb24ArkHiSysEventAdapterImplC2ERNS_4NWeb17HiSysEventAdapterE;
+    _ZN4OHOS6ArkWeb32ArkWebAdapterWebviewBridgeHelper11GetInstanceEv;
+
+    /* Additional ctor/dtor variants (C1/C2/D0/D1/D2) */
+    _ZN4OHOS6ArkWeb24ArkHiSysEventAdapterImplC1ERNS_4NWeb17HiSysEventAdapterE;
+
+  local:
+    *;
+};
