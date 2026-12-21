@@ -338,7 +338,8 @@ bool CheckCacheKey(napi_env env, const std::string& cacheKey)
     for (char c : cacheKey) {
         if (!isalnum(c)) {
             WVLOG_E("BusinessError: 401. The character of 'cacheKey' must be number or letters.");
-            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+                "The character of 'cacheKey' must be number or letters.");
             return false;
         }
     }
@@ -398,7 +399,8 @@ std::shared_ptr<NWebEnginePrefetchArgs> ParsePrefetchArgs(napi_env env, napi_val
     napi_get_named_property(env, preArgs, "method", &methodObj);
     if (!ParsePrepareRequestMethod(env, methodObj, method)) {
         WVLOG_E("BusinessError: 401. The type of 'method' must be string 'POST'.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            "The type of 'method' must be string 'POST'.");
         return nullptr;
     }
 
@@ -407,7 +409,7 @@ std::shared_ptr<NWebEnginePrefetchArgs> ParsePrefetchArgs(napi_env env, napi_val
     napi_get_named_property(env, preArgs, "formData", &formDataObj);
     if (!NapiParseUtils::ParseString(env, formDataObj, formData)) {
         WVLOG_E("BusinessError: 401. The type of 'formData' must be string.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, "The type of 'formData' must be string.");
         return nullptr;
     }
     std::shared_ptr<NWebEnginePrefetchArgs> prefetchArgs = std::make_shared<NWebEnginePrefetchArgsImpl>(
@@ -571,17 +573,17 @@ std::map<std::string, std::string> GetPrefetchPageWithHttpHeaders(napi_env env, 
         NapiParseUtils::ParseString(env, valueObj, value);
         additionalHttpHeaders[key] = value;
     }
-    
+
     return additionalHttpHeaders;
 }
- 
+
 std::shared_ptr<NWebPrefetchOptions> GetPrefetchOptions(napi_env env, napi_value Options)
 {
     napi_value minTimeBetweenPrefetchesMsObj = nullptr;
     int32_t minTimeBetweenPrefetchesMs = 500;
     napi_value ignoreCacheControlNoStoreObj = nullptr;
     bool ignoreCacheControlNoStore = false;
-    
+
     std::shared_ptr<NWebPrefetchOptions> prefetchOptions = std::make_shared<NWebPrefetchOptionsImpl>(
         minTimeBetweenPrefetchesMs, ignoreCacheControlNoStore);
 
@@ -598,7 +600,7 @@ std::shared_ptr<NWebPrefetchOptions> GetPrefetchOptions(napi_env env, napi_value
             WVLOG_E("wrong Param type.");
         }
     }
- 
+
     prefetchOptions = std::make_shared<NWebPrefetchOptionsImpl>(minTimeBetweenPrefetchesMs, ignoreCacheControlNoStore);
     return prefetchOptions;
 }
@@ -1988,7 +1990,7 @@ napi_value NapiWebviewController::Refresh(napi_env env, napi_callback_info info)
             return result;
         }
     }
- 
+
     WebviewController* webviewController = GetWebviewController(env, info);
     if (!webviewController) {
         return result;
@@ -5235,7 +5237,7 @@ napi_value NapiWebviewController::CustomizeSchemes(napi_env env, napi_callback_i
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
-    
+
     bool lazyInitWebEngine = false;
     if (argc == INTEGER_TWO && !NapiParseUtils::ParseBoolean(env, argv[INTEGER_ONE], lazyInitWebEngine)) {
         const std::string errMsg =
@@ -5607,7 +5609,7 @@ napi_value NapiWebviewController::PrefetchPageWithHttpHeadersAndPrefetchOptions(
             return result;
         }
     }
- 
+
     std::shared_ptr<NWebPrefetchOptions> prefetchOptions = GetPrefetchOptions(env, Options);
     ErrCode ret = webviewController->PrefetchPage(url, additionalHttpHeaders, prefetchOptions);
     if (ret != NO_ERROR) {
@@ -5683,7 +5685,7 @@ napi_value NapiWebviewController::PrefetchResource(napi_env env, napi_callback_i
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc > INTEGER_FOUR || argc < INTEGER_ONE) {
         WVLOG_E("BusinessError: 401. Arg count must between 1 and 4.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, "Arg count must between 1 and 4.");
         return nullptr;
     }
 
@@ -5695,14 +5697,16 @@ napi_value NapiWebviewController::PrefetchResource(napi_env env, napi_callback_i
     std::map<std::string, std::string> additionalHttpHeaders;
     if (argc >= INTEGER_TWO && !ParseHttpHeaders(env, argv[INTEGER_ONE], &additionalHttpHeaders)) {
         WVLOG_E("BusinessError: 401. The type of 'additionalHttpHeaders' must be Array of 'WebHeader'.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            "The type of 'additionalHttpHeaders' must be Array of 'WebHeader'.");
         return nullptr;
     }
 
     std::string cacheKey;
     if ((argc >= INTEGER_THREE) && !NapiParseUtils::ParseString(env, argv[INTEGER_TWO], cacheKey)) {
         WVLOG_E("BusinessError: 401.The type of 'cacheKey' must be string.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            "The type of 'cacheKey' must be string.");
         return nullptr;
     }
 
@@ -5719,7 +5723,8 @@ napi_value NapiWebviewController::PrefetchResource(napi_env env, napi_callback_i
         if (!NapiParseUtils::ParseInt32(env, argv[INTEGER_THREE], cacheValidTime) || cacheValidTime <= 0 ||
             cacheValidTime > INT_MAX) {
             WVLOG_E("BusinessError: 401. The character of 'cacheValidTime' must be int32.");
-            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+                "The character of 'cacheValidTime' must be int32.");
             return nullptr;
         }
     }
@@ -6174,7 +6179,7 @@ napi_value NapiWebPrintDocument::JsConstructor(napi_env env, napi_callback_info 
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
         return nullptr;
     }
-    
+
     if (addrWebPrintDoc == 0) {
         WVLOG_E("JsConstructor addrWebPrintDoc is null");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
@@ -9426,7 +9431,7 @@ static napi_value CreateMessagePort(napi_env env, WebMessagePort* messagePort, b
         },
         nullptr, nullptr));
     messagePort->IncRefCount();
-    
+
     napi_property_descriptor resultFuncs[] = {
         DECLARE_NAPI_FUNCTION("close", NapiWebMessagePort::Close),
         DECLARE_NAPI_FUNCTION("postMessageEvent", NapiWebMessagePort::PostMessageEvent),
@@ -9486,7 +9491,7 @@ static napi_value CreateWebResourceHandler(napi_env env, WebResourceHandler* res
         },
         nullptr, nullptr));
     resourceHandler->IncStrongRef(nullptr);
-    
+
     napi_property_descriptor resultFuncs[] = {
         DECLARE_NAPI_FUNCTION("didReceiveResponse", NapiWebResourceHandler::JS_DidReceiveResponse),
         DECLARE_NAPI_FUNCTION("didReceiveResponseBody", NapiWebResourceHandler::JS_DidReceiveResponseBody),
@@ -9543,7 +9548,7 @@ static napi_value CreateWebSchemeHandlerRequest(napi_env env, WebSchemeHandlerRe
         },
         nullptr, nullptr));
     schemeHandlerRequest->IncStrongRef(nullptr);
-    
+
     napi_property_descriptor resultFuncs[] = {
         DECLARE_NAPI_FUNCTION("getHeader", NapiWebSchemeHandlerRequest::JS_GetHeader),
         DECLARE_NAPI_FUNCTION("getRequestUrl", NapiWebSchemeHandlerRequest::JS_GetRequestUrl),
@@ -9604,7 +9609,7 @@ napi_value NapiWebviewController::EnablePrivateNetworkAccess(napi_env env, napi_
     napi_value result = nullptr;
     size_t argc = INTEGER_ONE;
     napi_value argv[INTEGER_ONE] = {0};
- 
+
     NAPI_CALL(env, napi_get_undefined(env, &result));
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_ONE) {
@@ -9612,18 +9617,18 @@ napi_value NapiWebviewController::EnablePrivateNetworkAccess(napi_env env, napi_
             NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one"));
         return result;
     }
- 
+
     bool pnaEnabled = false;
     if (!NapiParseUtils::ParseBoolean(env, argv[0], pnaEnabled)) {
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "enable", "boolean"));
         return result;
     }
- 
+
     NWebHelper::Instance().EnablePrivateNetworkAccess(pnaEnabled);
     return result;
 }
- 
+
 napi_value NapiWebviewController::IsPrivateNetworkAccessEnabled(napi_env env, napi_callback_info info)
 {
     napi_value result = nullptr;
@@ -9658,21 +9663,21 @@ napi_value NapiWebviewController::SetWebDestroyMode(napi_env env, napi_callback_
             NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one"));
         return result;
     }
- 
+
     int32_t destroyMode = false;
     if (!NapiParseUtils::ParseInt32(env, argv[INTEGER_ZERO], destroyMode)) {
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "mode", "WebDestroyMode"));
         return result;
     }
- 
+
     if (destroyMode < static_cast<int>(WebDestroyMode::NORMAL_MODE) ||
         destroyMode > static_cast<int>(WebDestroyMode::FAST_MODE)) {
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_TYPE_INVALID, "mode"));
         return result;
     }
- 
+
     NWebHelper::Instance().SetWebDestroyMode(static_cast<WebDestroyMode>(destroyMode));
     return result;
 }
@@ -10043,27 +10048,27 @@ napi_value NapiWebviewController::SetSoftKeyboardBehaviorMode(napi_env env, napi
     napi_value argv[INTEGER_ONE] = { 0 };
     NAPI_CALL(env, napi_get_undefined(env, &result));
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
-    
+
     if (argc != INTEGER_ONE) {
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one"));
         return result;
     }
- 
+
     int32_t mode = false;
     if (!NapiParseUtils::ParseInt32(env, argv[INTEGER_ZERO], mode)) {
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "mode", "WebSoftKeyboardBehaviorMode"));
         return result;
     }
- 
+
     if (mode < static_cast<int>(WebSoftKeyboardBehaviorMode::DEFAULT) ||
         mode > static_cast<int>(WebSoftKeyboardBehaviorMode::DISABLE_AUTO_KEYBOARD_ON_ACTIVE)) {
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_TYPE_INVALID, "mode"));
         return result;
     }
-    
+
     WebviewController *webviewController = GetWebviewController(env, info);
     if (!webviewController) {
         WVLOG_E("NapiWebviewController::SetSoftKeyboardBehaviorMode get controller failed");
