@@ -129,7 +129,6 @@ napi_value NapiProxyConfig::JS_InsertProxyRule(napi_env env, napi_callback_info 
             return nullptr;
         }
 
-        WVLOG_I("[PROXYCONTROLLER] insert proxy rule %{public}s : %{public}d.", proxyUrl.c_str(), schemeFilter);
         proxyConfig->InsertProxyRule(proxyUrl, schemeFilter);
     } else {
         WVLOG_I("[PROXYCONTROLLER] insert proxy rule, the schemeFilter is default.");
@@ -261,8 +260,6 @@ napi_value NapiProxyConfig::JS_GetProxyRules(napi_env env, napi_callback_info in
     napi_create_array(env, &result);
     std::vector<ProxyRule> proxyRules = proxyConfig->GetProxyRules();
     for (size_t index = 0; index < proxyRules.size(); index++) {
-        WVLOG_I("[PROXYCONTROLLER] get proxy rules %{public}s %{public}d",
-                proxyRules[index].GetUrl().c_str(), proxyRules[index].GetSchemeFilter());
         napi_value jsProxyRule = nullptr;
         napi_create_object(env, &jsProxyRule);
         napi_wrap(
