@@ -69,8 +69,6 @@ void NapiProxyController::InnerApplyProxyOverride(ProxyConfig *proxyConfig, napi
     std::vector<std::string> bypassRules;
     bool reverseBypass;
     for (auto proxyRule : proxyConfig->GetProxyRules()) {
-        WVLOG_I("[PROXYCONTROLLER] add proxy rule %{public}s : %{public}d",
-                proxyRule.GetUrl().c_str(), proxyRule.GetSchemeFilter());
         proxyUrls.push_back(proxyRule.GetUrl());
         std::string proxySchemeFilter = "*";
         switch (proxyRule.GetSchemeFilter()) {
