@@ -78,16 +78,6 @@ using namespace NWebError;
 using NWebError::NO_ERROR;
 
 namespace {
-
-std::string RemoveBusinessErrorPrefix(const std::string& errorMsg)
-{
-    const std::string prefix = "BusinessError 401: ";
-    if (errorMsg.compare(0, prefix.length(), prefix) == 0) {
-        return errorMsg.substr(prefix.length());
-    }
-    return errorMsg;
-}
-
 constexpr int32_t MAX_WAIT_FOR_ATTACH_TIMEOUT = 300000;
 constexpr uint32_t SOCKET_MAXIMUM = 6;
 constexpr char URL_REGEXPR[] = "^http(s)?:\\/\\/.+";
@@ -8407,10 +8397,8 @@ napi_value NapiWebviewController::SetPathAllowingUniversalAccess(
             return result;
         }
         if (path.empty()) {
-            const std::string errMsg =
-                NWebError::FormatString("Parameter error. Path: '%s' is invalid", path.c_str());
-            WVLOG_E("errorCode %{public}d, errorMsg : %{public}s", NWebError::PARAM_CHECK_ERROR, errMsg.c_str());
-            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
+            WVLOG_E("errorCode %{public}d, errorMsg : Parameter error. Path is empty", NWebError::PARAM_CHECK_ERROR);
+            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, NWebError::FormatInvalidPathError(path));
             return result;
         }
         pathList.emplace_back(path);
@@ -8418,10 +8406,8 @@ napi_value NapiWebviewController::SetPathAllowingUniversalAccess(
     std::string errorPath;
     webviewController->SetPathAllowingUniversalAccess(pathList, errorPath);
     if (!errorPath.empty()) {
-        const std::string errMsg =
-            NWebError::FormatString("Parameter error. Path: '%s' is invalid", errorPath.c_str());
-        WVLOG_E("errorCode %{public}d, errorMsg : %{public}s", NWebError::PARAM_CHECK_ERROR, errMsg.c_str());
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
+        WVLOG_E("errorCode %{public}d, errorMsg : Parameter error. Path is invalid", NWebError::PARAM_CHECK_ERROR);
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, NWebError::FormatInvalidPathError(errorPath));
     }
     return result;
 }

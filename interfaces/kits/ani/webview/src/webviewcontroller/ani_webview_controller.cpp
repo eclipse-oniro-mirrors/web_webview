@@ -116,16 +116,6 @@ using NWebError::NO_ERROR;
 ani_boolean g_WebMessagePort = true;
 bool g_inWebPageSnapshot = false;
 namespace {
-
-std::string RemoveBusinessErrorPrefix(const std::string& errorMsg)
-{
-    const std::string prefix = "BusinessError 401: ";
-    if (errorMsg.compare(0, prefix.length(), prefix) == 0) {
-        return errorMsg.substr(prefix.length());
-    }
-    return errorMsg;
-}
-
 constexpr int32_t RESULT_COUNT = 2;
 ani_vm *g_vm = nullptr;
 ani_vm *g_vmWebMessagePort = nullptr;
@@ -3901,10 +3891,8 @@ static void SetPathAllowingUniversalAccess(ani_env* env, ani_object object, ani_
     std::string errorPath;
     controller->SetPathAllowingUniversalAccess(pathListArr, errorPath);
     if (!errorPath.empty()) {
-        const std::string errMsg =
-            NWebError::FormatString("Parameter error. Path: '%s' is invalid", errorPath.c_str());
-        WVLOG_E("errorCode %{public}d, errorMsg : %{public}s", NWebError::PARAM_CHECK_ERROR, errMsg.c_str());
-        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR, errMsg);
+        WVLOG_E("errorCode %{public}d, errorMsg : Parameter error. Path is invalid", NWebError::PARAM_CHECK_ERROR);
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR, NWebError::FormatInvalidPathError(errorPath));
         return;
     }
 }

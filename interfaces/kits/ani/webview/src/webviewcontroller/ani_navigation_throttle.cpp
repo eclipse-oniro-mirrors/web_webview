@@ -36,16 +36,6 @@ namespace NWeb {
 using namespace NWebError;
 
 namespace {
-
-std::string RemoveBusinessErrorPrefix(const std::string& errorMsg)
-{
-    const std::string prefix = "BusinessError 401: ";
-    if (errorMsg.compare(0, prefix.length(), prefix) == 0) {
-        return errorMsg.substr(prefix.length());
-    }
-    return errorMsg;
-}
-
 const char* ANI_CLASS_NAVIGATION_INFO =
     "@ohos.web.webview.webview.NavigationInfoInner";
 const char* ANI_CLASS_DEFER_THROTTLE_CALLBACK =
