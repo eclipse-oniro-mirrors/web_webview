@@ -284,42 +284,36 @@ ArkWeb_AnyNativeAPI* OH_ArkWeb_GetNativeAPI(ArkWeb_NativeAPIVariantKind type)
     switch (type) {
         case ARKWEB_NATIVE_COMPONENT: {
             if (!LoadComponentAPI()) {
-                WVLOG_E("OH_ArkWeb_GetNativeAPI failed: load component api failed, type=%{public}d", type);
                 return nullptr;
             }
             return reinterpret_cast<ArkWeb_AnyNativeAPI*>(g_ComponentImpl.load(std::memory_order_acquire));
         }
         case ARKWEB_NATIVE_CONTROLLER: {
             if (!LoadControllerAPI()) {
-                WVLOG_E("OH_ArkWeb_GetNativeAPI failed: load controller api failed, type=%{public}d", type);
                 return nullptr;
             }
             return reinterpret_cast<ArkWeb_AnyNativeAPI*>(g_ControllerImpl.load(std::memory_order_acquire));
         }
         case ARKWEB_NATIVE_WEB_MESSAGE_PORT: {
             if (!LoadWebMessagePortAPI()) {
-                WVLOG_E("OH_ArkWeb_GetNativeAPI failed: load web message port api failed, type=%{public}d", type);
                 return nullptr;
             }
             return reinterpret_cast<ArkWeb_AnyNativeAPI*>(g_WebMessagePortImpl.load(std::memory_order_acquire));
         }
         case ARKWEB_NATIVE_WEB_MESSAGE: {
             if (!LoadWebMessageAPI()) {
-                WVLOG_E("OH_ArkWeb_GetNativeAPI failed: load web message api failed, type=%{public}d", type);
                 return nullptr;
             }
             return reinterpret_cast<ArkWeb_AnyNativeAPI*>(g_WebMessageImpl.load(std::memory_order_acquire));
         }
         case ARKWEB_NATIVE_COOKIE_MANAGER: {
             if (!LoadCookieManagerAPI()) {
-                WVLOG_E("OH_ArkWeb_GetNativeAPI failed: load cookie manager api failed, type=%{public}d", type);
                 return nullptr;
             }
             return reinterpret_cast<ArkWeb_AnyNativeAPI*>(g_CookieManagerImpl.load(std::memory_order_acquire));
         }
         case ARKWEB_NATIVE_JAVASCRIPT_VALUE: {
             if (!LoadJavaScriptValueAPI()) {
-                WVLOG_E("OH_ArkWeb_GetNativeAPI failed: load javascript value api failed, type=%{public}d", type);
                 return nullptr;
             }
             return reinterpret_cast<ArkWeb_AnyNativeAPI*>(g_JavaScriptValueImpl.load(std::memory_order_acquire));

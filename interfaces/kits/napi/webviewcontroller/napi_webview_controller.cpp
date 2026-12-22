@@ -10287,7 +10287,7 @@ napi_value NapiWebviewController::GetLastPostMessageUrl(napi_env env, napi_callb
     napi_value result = nullptr;
     WebviewController *webviewController = GetWebviewController(env, info);
     if (!webviewController) {
-        WVLOG_E("GetLastPostMessageUrl failed: %{public}s, errorcode %{public}d",
+        WVLOG_E("%{public}s, errorcode %{public}d",
             GetErrMsgByErrCode(INIT_ERROR).c_str(), NWebError::INIT_ERROR);
         return nullptr;
     }
