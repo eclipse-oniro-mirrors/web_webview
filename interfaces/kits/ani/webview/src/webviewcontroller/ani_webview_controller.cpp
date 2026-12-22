@@ -3892,7 +3892,8 @@ static void SetPathAllowingUniversalAccess(ani_env* env, ani_object object, ani_
     controller->SetPathAllowingUniversalAccess(pathListArr, errorPath);
     if (!errorPath.empty()) {
         WVLOG_E("errorCode %{public}d, errorMsg : Parameter error. Path is invalid", NWebError::PARAM_CHECK_ERROR);
-        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR, NWebError::FormatInvalidPathError(errorPath));
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            "Parameter error. Path: '" + errorPath + "' is invalid");
         return;
     }
 }

@@ -141,10 +141,5 @@ std::string RemoveBusinessErrorPrefix(std::string errorMsg)
     }
     return errorMsg;
 }
-
-std::string FormatInvalidPathError(const std::string& path)
-{
-    return "Parameter error. Path: '" + path + "' is invalid";
-}
 } // namespace NWebError
 } // namespace OHOS

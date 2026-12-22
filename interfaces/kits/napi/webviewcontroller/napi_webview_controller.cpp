@@ -8398,7 +8398,8 @@ napi_value NapiWebviewController::SetPathAllowingUniversalAccess(
         }
         if (path.empty()) {
             WVLOG_E("errorCode %{public}d, errorMsg : Parameter error. Path is empty", NWebError::PARAM_CHECK_ERROR);
-            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, NWebError::FormatInvalidPathError(path));
+            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+                "Parameter error. Path: '" + path + "' is invalid");
             return result;
         }
         pathList.emplace_back(path);
@@ -8407,7 +8408,8 @@ napi_value NapiWebviewController::SetPathAllowingUniversalAccess(
     webviewController->SetPathAllowingUniversalAccess(pathList, errorPath);
     if (!errorPath.empty()) {
         WVLOG_E("errorCode %{public}d, errorMsg : Parameter error. Path is invalid", NWebError::PARAM_CHECK_ERROR);
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, NWebError::FormatInvalidPathError(errorPath));
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            "Parameter error. Path: '" + errorPath + "' is invalid");
     }
     return result;
 }

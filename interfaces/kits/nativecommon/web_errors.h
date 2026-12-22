@@ -73,7 +73,6 @@ constexpr ErrCode INVALID_NET_ERROR = 17100101;
 std::string GetErrMsgByErrCode(ErrCode code);
 std::string FormatString(const char *errorMsgTemplate, ...);
 std::string RemoveBusinessErrorPrefix(std::string errorMsg);
-std::string FormatInvalidPathError(const std::string& path);
 }
 }
 #endif
