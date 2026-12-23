@@ -337,9 +337,10 @@ bool CheckCacheKey(napi_env env, const std::string& cacheKey)
 {
     for (char c : cacheKey) {
         if (!isalnum(c)) {
-            WVLOG_E("BusinessError: 401. The character of 'cacheKey' must be number or letters.");
-            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            WVLOG_E("errorCode 401, errorMessage: Parameter error."
                 "The character of 'cacheKey' must be number or letters.");
+            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+                "Parameter error. The character of 'cacheKey' must be number or letters.");
             return false;
         }
     }
@@ -389,8 +390,10 @@ std::shared_ptr<NWebEnginePrefetchArgs> ParsePrefetchArgs(napi_env env, napi_val
     std::string url;
     napi_get_named_property(env, preArgs, "url", &urlObj);
     if (!ParsePrepareUrl(env, urlObj, url)) {
-        BusinessError::ThrowErrorByErrcode(env, INVALID_URL,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::URL_INVALID_OR_TOO_LONG));
+        WVLOG_E("errorCode 401, errorMessage: Parameter error."
+            "URL error. The webpage corresponding to the URL is invalid, or the URL length exceeds 2*1024*1024.");
+        BusinessError::ThrowErrorByErrcode(env, INVALID_URL, "Parameter error. "
+            "URL error. The webpage corresponding to the URL is invalid, or the URL length exceeds 2*1024*1024.");
         return nullptr;
     }
 
@@ -398,9 +401,9 @@ std::shared_ptr<NWebEnginePrefetchArgs> ParsePrefetchArgs(napi_env env, napi_val
     std::string method;
     napi_get_named_property(env, preArgs, "method", &methodObj);
     if (!ParsePrepareRequestMethod(env, methodObj, method)) {
-        WVLOG_E("BusinessError: 401. The type of 'method' must be string 'POST'.");
+        WVLOG_E("errorCode 401, errorMessage: Parameter error. The type of 'method' must be string 'POST'.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            "The type of 'method' must be string 'POST'.");
+            "Parameter error. The type of 'method' must be string 'POST'.");
         return nullptr;
     }
 
@@ -408,8 +411,9 @@ std::shared_ptr<NWebEnginePrefetchArgs> ParsePrefetchArgs(napi_env env, napi_val
     std::string formData;
     napi_get_named_property(env, preArgs, "formData", &formDataObj);
     if (!NapiParseUtils::ParseString(env, formDataObj, formData)) {
-        WVLOG_E("BusinessError: 401. The type of 'formData' must be string.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, "The type of 'formData' must be string.");
+        WVLOG_E("errorCode 401, errorMessage: Parameter error. The type of 'formData' must be string.");
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            "Parameter error. The type of 'formData' must be string.");
         return nullptr;
     }
     std::shared_ptr<NWebEnginePrefetchArgs> prefetchArgs = std::make_shared<NWebEnginePrefetchArgsImpl>(
@@ -5705,8 +5709,9 @@ napi_value NapiWebviewController::PrefetchResource(napi_env env, napi_callback_i
     napi_get_undefined(env, &result);
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc > INTEGER_FOUR || argc < INTEGER_ONE) {
-        WVLOG_E("BusinessError: 401. Arg count must between 1 and 4.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, "Arg count must between 1 and 4.");
+        WVLOG_E("errorCode 401, errorMessage: Parameter error. Arg count must between 1 and 4.");
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            "Parameter error. Arg count must between 1 and 4.");
         return nullptr;
     }
 
@@ -5717,17 +5722,18 @@ napi_value NapiWebviewController::PrefetchResource(napi_env env, napi_callback_i
 
     std::map<std::string, std::string> additionalHttpHeaders;
     if (argc >= INTEGER_TWO && !ParseHttpHeaders(env, argv[INTEGER_ONE], &additionalHttpHeaders)) {
-        WVLOG_E("BusinessError: 401. The type of 'additionalHttpHeaders' must be Array of 'WebHeader'.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+        WVLOG_E("errorCode 401, errorMessage: Parameter error."
             "The type of 'additionalHttpHeaders' must be Array of 'WebHeader'.");
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            "Parameter error. The type of 'additionalHttpHeaders' must be Array of 'WebHeader'.");
         return nullptr;
     }
 
     std::string cacheKey;
     if ((argc >= INTEGER_THREE) && !NapiParseUtils::ParseString(env, argv[INTEGER_TWO], cacheKey)) {
-        WVLOG_E("BusinessError: 401.The type of 'cacheKey' must be string.");
+        WVLOG_E("errorCode 401, errorMessage: Parameter error. The type of 'cacheKey' must be string.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            "The type of 'cacheKey' must be string.");
+            "Parameter error. The type of 'cacheKey' must be string.");
         return nullptr;
     }
 
@@ -5743,9 +5749,9 @@ napi_value NapiWebviewController::PrefetchResource(napi_env env, napi_callback_i
     if (argc >= INTEGER_FOUR) {
         if (!NapiParseUtils::ParseInt32(env, argv[INTEGER_THREE], cacheValidTime) || cacheValidTime <= 0 ||
             cacheValidTime > INT_MAX) {
-            WVLOG_E("BusinessError: 401. The character of 'cacheValidTime' must be int32.");
+            WVLOG_E("errorCode 401, errorMessage: Parameter error. The character of 'cacheValidTime' must be int32.");
             BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-                "The character of 'cacheValidTime' must be int32.");
+                "Parameter error. The character of 'cacheValidTime' must be int32.");
             return nullptr;
         }
     }
