@@ -891,7 +891,18 @@ public:
 
     void PutWebSiteConfigCallback(ani_vm* vm, ani_fn_object callback)
     {
-        // Mock implementation
+        putWebSiteConfigCallbackCalled_ = true;
+        lastPutWebSiteConfigCallback_ = callback;
+    }
+
+    bool WasPutWebSiteConfigCallbackCalled() const
+    {
+        return putWebSiteConfigCallbackCalled_;
+    }
+
+    ani_fn_object GetLastPutWebSiteConfigCallback() const
+    {
+        return lastPutWebSiteConfigCallback_;
     }
 
     ErrCode WebPageSnapshot(const char* id, PixelUnit type, int32_t width, int32_t height,
@@ -1197,6 +1208,8 @@ public:
         isInitialized_ = false;
         onActiveCalled_ = false;
         onInactiveCalled_ = false;
+        putWebSiteConfigCallbackCalled_ = false;
+        lastPutWebSiteConfigCallback_ = nullptr;
         scrollX_ = 0;
         scrollY_ = 0;
         scrollByCalled_ = false;
@@ -1255,6 +1268,8 @@ private:
     bool isInitialized_;
     bool onActiveCalled_;
     bool onInactiveCalled_;
+    bool putWebSiteConfigCallbackCalled_ = false;
+    ani_fn_object lastPutWebSiteConfigCallback_ = nullptr;
     int32_t webId_;
     float scrollX_;
     float scrollY_;

@@ -60,6 +60,7 @@ public:
     }
     static bool IsString(ani_env* env, const ani_object& object) { return false; }
     static bool IsResource(ani_env* env, const ani_object& object) { return false; }
+    static bool IsNullOrUndefined(ani_env* env, ani_ref ref) { return g_isNullOrUndefinedResult; }
     static bool Wrap(ani_env* env, const ani_object& object, const char* className, const ani_long& thisVar)
     {
         return true;
@@ -129,6 +130,9 @@ public:
     // Control IsFunction return value
     static bool g_isFunctionResult;
 
+    // Control IsNullOrUndefined return value
+    static bool g_isNullOrUndefinedResult;
+
     // Control ParseString behavior
     static bool g_parseStringResult;
     static std::string g_parseStringValue;
@@ -149,6 +153,7 @@ public:
 
 inline void* AniParseUtils::g_testControllerPtr = nullptr;
 inline bool AniParseUtils::g_isFunctionResult = true;
+inline bool AniParseUtils::g_isNullOrUndefinedResult = false;
 inline bool AniParseUtils::g_parseStringResult = true;
 inline std::string AniParseUtils::g_parseStringValue = "";
 inline std::queue<std::string> AniParseUtils::g_parseStringQueue = {};

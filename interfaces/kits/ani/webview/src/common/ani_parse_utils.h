@@ -41,6 +41,7 @@ public:
     static bool ParseString(ani_env *env, ani_ref ref, std::string& outValue);
     static bool IsString(ani_env *env, const ani_object& object);
     static bool IsResource(ani_env *env, const ani_object& object);
+    static bool IsNullOrUndefined(ani_env *env, ani_ref ref);
     static void* Unwrap(ani_env *env, const ani_object& object);
     static bool Wrap(ani_env *env, const ani_object& object, const char *className, const ani_long& thisVar);
     static bool CreateObjectVoid(ani_env *env, const char *className, ani_object& object);

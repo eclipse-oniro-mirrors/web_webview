@@ -4477,6 +4477,17 @@ void SetWebSiteConfigCallback(ani_env* env, ani_object object, ani_fn_object cal
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
         return;
     }
+
+    // The ArkTS parameter type is "OnQueryWebSiteConfigCallback | null", so the
+    // argument may be null/undefined without being a NULL ani_fn_object. Clear
+    // the callback in that case instead of wrapping a null reference, otherwise
+    // the engine keeps calling a stale callback.
+    if (AniParseUtils::IsNullOrUndefined(env, static_cast<ani_ref>(callback))) {
+        WVLOG_D("clear website config callback");
+        controller->PutWebSiteConfigCallback(g_vm, nullptr);
+        return;
+    }
+
     controller->PutWebSiteConfigCallback(g_vm, callback);
 }
 
@@ -4495,8 +4506,10 @@ void SetGlobalWebSiteConfigCallback(ani_env* env, ani_object object, ani_fn_obje
     g_vm = vm;
     WVLOG_D("set global website config callback");
 
-    if (callback == nullptr) {
-        // Clear the global callback by passing nullptr.
+    // Same dispatching as the instance-level callback: null/undefined clears
+    // the global callback.
+    if (AniParseUtils::IsNullOrUndefined(env, static_cast<ani_ref>(callback))) {
+        WVLOG_D("clear global website config callback");
         NWebHelper::Instance().SetGlobalWebSiteConfigCallback(nullptr);
         return;
     }

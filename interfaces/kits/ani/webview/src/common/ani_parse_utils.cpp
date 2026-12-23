@@ -58,6 +58,31 @@ bool AniParseUtils::ParseString(ani_env *env, ani_ref ref, std::string& outValue
     return true;
 }
 
+bool AniParseUtils::IsNullOrUndefined(ani_env *env, ani_ref ref)
+{
+    // null/undefined may be carried by a non-NULL ani_ref, so a pointer check is
+    // not enough; this is the ANI counterpart of napi_typeof() == napi_null.
+    if (env == nullptr || ref == nullptr) {
+        return true;
+    }
+    ani_boolean isNull = ANI_FALSE;
+    ani_status status = env->Reference_IsNull(ref, &isNull);
+    if (status != ANI_OK) {
+        WVLOG_E("IsNullOrUndefined Reference_IsNull status: %{public}d", status);
+        return false;
+    }
+    if (isNull == ANI_TRUE) {
+        return true;
+    }
+    ani_boolean isUndefined = ANI_FALSE;
+    status = env->Reference_IsUndefined(ref, &isUndefined);
+    if (status != ANI_OK) {
+        WVLOG_E("IsNullOrUndefined Reference_IsUndefined status: %{public}d", status);
+        return false;
+    }
+    return isUndefined == ANI_TRUE;
+}
+
 bool AniParseUtils::IsString(ani_env *env, const ani_object& object)
 {
     ani_class stringCls;
