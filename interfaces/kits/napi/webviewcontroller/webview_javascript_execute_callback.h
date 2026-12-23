@@ -15,6 +15,7 @@
 #ifndef NWEB_WEBVIEW_JAVA_SCRIPT_EXECUTE_CALLBACK_H
 #define NWEB_WEBVIEW_JAVA_SCRIPT_EXECUTE_CALLBACK_H
 
+#include <atomic>
 #include <string>
 #include <uv.h>
 
@@ -76,7 +77,7 @@ public:
         napi_env env, napi_ref callbackRef, napi_deferred deferred, bool extention)
         : env_(env), callbackRef_(callbackRef), deferred_(deferred), extention_(extention)
     {}
-    ~WebviewJavaScriptExecuteCallback() = default;
+    ~WebviewJavaScriptExecuteCallback();
     void OnReceiveValue(std::shared_ptr<NWebMessage> result) override;
     void OnReceiveValueV2(std::shared_ptr<NWebHapValue> value) override;
 
@@ -93,6 +94,9 @@ private:
     napi_ref callbackRef_ = nullptr;
     napi_deferred deferred_ = nullptr;
     bool extention_ = false;
+    // Settle ownership: claimed once via exchange(true) by either OnReceiveValue or the
+    // destructor; only the owner settles deferred_/callbackRef_.
+    std::atomic<bool> delivered_ = false;
 
     static void UvAfterWorkCb(uv_work_t* work, int status);
     static void UvAfterWorkCbAsync(
