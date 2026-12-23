@@ -16,6 +16,8 @@
 #ifndef AAFWK_BROWSER_CLIENT_ADAPTER_IMPL_H
 #define AAFWK_BROWSER_CLIENT_ADAPTER_IMPL_H
 
+#include <map>
+#include <mutex>
 #include <memory>
 #include "aafwk_render_scheduler_host_adapter.h"
 #include "aafwk_browser_client_adapter.h"
@@ -54,6 +56,7 @@ private:
 class AafwkBrowserClientAdapterImpl : public AafwkBrowserClientAdapter {
 public:
     explicit AafwkBrowserClientAdapterImpl();
+    explicit AafwkBrowserClientAdapterImpl(const sptr<IBrowser>& host) : leaseHost_(host) {}
 
     static AafwkBrowserClientAdapterImpl& GetInstance();
 
@@ -63,6 +66,10 @@ public:
 
     void ReportThread(ResSchedStatusAdapter status, int32_t process_id, int32_t thread_id,
                       ResSchedRoleAdapter role) override;
+
+    int64_t AcquireSurfaceLease(uint64_t surfaceId) override;
+
+    void ReleaseSurfaceLease(int64_t leaseId) override;
 
     void PassSurface(int64_t surface_id) override;
 
@@ -75,6 +82,11 @@ public:
 
     sptr<IBrowser> browserHost_;
 private:
+    // A legacy client must not keep a replaced browser host alive.
+    const wptr<IBrowser> leaseHost_;
+    std::mutex leaseMutex_;
+    std::map<int64_t, sptr<IRemoteObject>> leases_;
+    int64_t lastLeaseId_ = 0;
     std::map<int32_t, OHNativeWindow*> window_map_;
     std::unordered_map<int32_t, sptr<IRemoteObject>> rsHandleMap_;
     std::mutex window_map_mutex_;

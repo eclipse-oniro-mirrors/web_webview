@@ -38,6 +38,12 @@ public:
 
     /*--ark web()--*/
     virtual ArkWebString QueryBufferTypeLeak(int32_t surface_id) = 0;
+
+    /*--ark web()--*/
+    virtual int64_t AcquireSurfaceLease(uint64_t surfaceId) = 0;
+
+    /*--ark web()--*/
+    virtual void ReleaseSurfaceLease(int64_t leaseId) = 0;
 };
 
 } // namespace OHOS::ArkWeb

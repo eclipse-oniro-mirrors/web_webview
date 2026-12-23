@@ -35,6 +35,10 @@ public:
     void DestroyRenderSurface(int32_t surface_id) override;
 
     ArkWebString QueryBufferTypeLeak(int32_t surface_id) override;
+    
+    int64_t AcquireSurfaceLease(uint64_t surfaceId) override;
+
+    void ReleaseSurfaceLease(int64_t leaseId) override;
 
 private:
     std::shared_ptr<OHOS::NWeb::AafwkBrowserClientAdapter> real_;

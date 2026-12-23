@@ -35,6 +35,10 @@ public:
 
     std::string QueryBufferTypeLeak(int32_t surface_id) override;
 
+    int64_t AcquireSurfaceLease(uint64_t surfaceId) override;
+
+    void ReleaseSurfaceLease(int64_t leaseId) override;
+
     ArkWebRefPtr<ArkAafwkBrowserClientAdapter> ctocpp_;
 };
 

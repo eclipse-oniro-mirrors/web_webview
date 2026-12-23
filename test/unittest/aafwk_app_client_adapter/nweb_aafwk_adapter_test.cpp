@@ -894,6 +894,75 @@ HWTEST_F(NWebAafwkAdapterTest, NWebAafwkAdapter_browserHost_022, TestSize.Level1
     delete host;
 }
 
+HWTEST_F(NWebAafwkAdapterTest, SurfaceLeaseKeepsOnlyItsOwnReference, TestSize.Level1)
+{
+    sptr<AafwkBrowserHostImpl> host = new AafwkBrowserHostImpl(nullptr);
+    auto consumer = IConsumerSurface::Create("surface_lease_test");
+    ASSERT_NE(consumer, nullptr);
+    auto producer = consumer->GetProducer();
+    ASSERT_NE(producer, nullptr);
+    const uint64_t id = producer->GetUniqueId();
+    ASSERT_NE(id, 0u);
+    auto acquire = [&]() -> sptr<IRemoteObject> {
+        MessageParcel data;
+        MessageParcel reply;
+        MessageOption option;
+        if (!data.WriteInterfaceToken(IBrowser::GetDescriptor()) ||
+            !data.WriteRemoteObject(producer->AsObject()) || !data.WriteUint64(id)) {
+            return nullptr;
+        }
+        int ret = host->OnRemoteRequest(static_cast<uint32_t>(IBrowser::Message::ACQUIRE_SURFACE_LEASE),
+            data, reply, option);
+        EXPECT_EQ(ret, NO_ERROR);
+        return reply.ReadRemoteObject();
+    };
+
+    auto first = acquire();
+    ASSERT_NE(first, nullptr);
+    auto second = acquire();
+    ASSERT_NE(second, nullptr);
+    EXPECT_TRUE(host->surface_map_.empty());
+    auto* utils = SurfaceUtils::GetInstance();
+    ASSERT_NE(utils, nullptr);
+    first = nullptr;
+    auto inFlight = utils->GetSurface(id);
+    ASSERT_NE(inFlight, nullptr);
+    second = nullptr;
+    EXPECT_EQ(utils->GetSurface(id), inFlight);
+    inFlight = nullptr;
+    EXPECT_EQ(utils->GetSurface(id), nullptr);
+}
+
+HWTEST_F(NWebAafwkAdapterTest, SurfaceLeaseRejectsWrongId, TestSize.Level1)
+{
+    sptr<AafwkBrowserHostImpl> host = new AafwkBrowserHostImpl(nullptr);
+    auto consumer = IConsumerSurface::Create("surface_lease_wrong_id");
+    ASSERT_NE(consumer, nullptr);
+    auto producer = consumer->GetProducer();
+    ASSERT_NE(producer, nullptr);
+    MessageParcel data;
+    MessageParcel reply;
+    ASSERT_TRUE(data.WriteRemoteObject(producer->AsObject()));
+    ASSERT_TRUE(data.WriteUint64(producer->GetUniqueId() + 1));
+    EXPECT_NE(host->HandleAcquireSurfaceLease(data, reply), NO_ERROR);
+    EXPECT_TRUE(host->surface_map_.empty());
+}
+
+HWTEST_F(NWebAafwkAdapterTest, SurfaceLeaseIgnoresDuplicateRelease, TestSize.Level1)
+{
+    AafwkBrowserClientAdapterImpl adapter;
+    sptr<IRemoteObject> first = new IPCObjectStub();
+    sptr<IRemoteObject> second = new IPCObjectStub();
+    adapter.leases_.emplace(1, first);
+    adapter.leases_.emplace(2, second);
+    adapter.ReleaseSurfaceLease(1);
+    adapter.ReleaseSurfaceLease(1);
+    ASSERT_EQ(adapter.leases_.size(), 1u);
+    EXPECT_EQ(adapter.leases_.at(2), second);
+    adapter.ReleaseSurfaceLease(2);
+    EXPECT_TRUE(adapter.leases_.empty());
+}
+
 /**
  * @tc.name: NWebAafwkAdapter_browserHost_023.
  * @tc.desc: test browser host.
