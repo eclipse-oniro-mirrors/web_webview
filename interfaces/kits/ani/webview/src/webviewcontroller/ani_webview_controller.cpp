@@ -1146,6 +1146,8 @@ WEBVIEW_ANI_STATIC ani_object GetScrollOffset(ani_env *env, ani_object object)
 WEBVIEW_ANI_STATIC ani_object GetPageOffset(ani_env *env, ani_object object)
 {
     if (IS_CALLING_FROM_M114()) {
+        WVLOG_E("errorCode 801, errorMsg: Capability not supported because the current web engine "
+            "version does not support the getPageOffset feature.");
         AniBusinessError::ThrowErrorByErrCode(env, CAPABILITY_NOT_SUPPORTED_ERROR);
         return nullptr;
     }
@@ -1530,6 +1532,7 @@ WEBVIEW_ANI_STATIC void Zoom(ani_env *env, ani_object object, ani_double factor)
             WVLOG_E("Zoom failed.");
             return;
         }
+        WVLOG_E("errorCode %{public}d, errorMsg: Zoom failed", static_cast<int32_t>(ret));
         AniBusinessError::ThrowErrorByErrCode(env, ret);
     }
 }
