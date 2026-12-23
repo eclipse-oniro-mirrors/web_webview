@@ -74,6 +74,7 @@ WebviewJavaScriptExecuteCallback::~WebviewJavaScriptExecuteCallback()
         return;
     }
     // Otherwise (dropped by engine on destroy) settle here to avoid hang/leak.
+    NApiScope scope(env_);
     if (deferred_ != nullptr) {
         napi_value error = BusinessError::CreateError(env_, NWebError::INIT_ERROR);
         napi_reject_deferred(env_, deferred_, error);
