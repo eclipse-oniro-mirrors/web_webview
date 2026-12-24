@@ -15,6 +15,7 @@
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
@@ -247,6 +248,81 @@ HWTEST_F(WebSchemeHandlerRequestTest, WebSchemeHandlerRequestTest_ConstructorHea
     }
     // The stream was not consumed, so the destructor must destroy it.
     EXPECT_EQ(g_mockData.destroyStreamCount, 1);
+}
+
+HWTEST_F(WebSchemeHandlerRequestTest, IncStrongRefIfValid_LiveInstance_ReturnsPtr, TestSize.Level1)
+{
+    auto* request = new WebSchemeHandlerRequest();
+    auto* result = WebSchemeHandlerRequest::IncStrongRefIfValid(reinterpret_cast<int64_t>(request));
+    EXPECT_EQ(result, request);
+    WebSchemeHandlerRequest::Release(request);
+}
+
+HWTEST_F(WebSchemeHandlerRequestTest, IncStrongRefIfValid_ZeroAddr_ReturnsNullptr, TestSize.Level1)
+{
+    EXPECT_EQ(WebSchemeHandlerRequest::IncStrongRefIfValid(0), nullptr);
+}
+
+HWTEST_F(WebSchemeHandlerRequestTest, IncStrongRefIfValid_InvalidAddr_ReturnsNullptr, TestSize.Level1)
+{
+    EXPECT_EQ(WebSchemeHandlerRequest::IncStrongRefIfValid(0x41414141), nullptr);
+}
+
+HWTEST_F(WebSchemeHandlerRequestTest, IncStrongRefIfValid_DestroyedInstance_ReturnsNullptr, TestSize.Level1)
+{
+    auto* request = new WebSchemeHandlerRequest();
+    int64_t addr = reinterpret_cast<int64_t>(request);
+    delete request;
+    EXPECT_EQ(WebSchemeHandlerRequest::IncStrongRefIfValid(addr), nullptr);
+}
+
+HWTEST_F(WebSchemeHandlerRequestTest, IncStrongRefIfValid_AddressReusedByOtherObject_ReturnsNullptr, TestSize.Level1)
+{
+    alignas(WebSchemeHandlerRequest) unsigned char storage[sizeof(WebSchemeHandlerRequest)];
+    auto* request = new (storage) WebSchemeHandlerRequest();
+    int64_t addr = reinterpret_cast<int64_t>(request);
+    request->~WebSchemeHandlerRequest();
+
+    struct ReusedObject {
+        int64_t data = 0;
+    };
+    auto* reused = new (storage) ReusedObject();
+    EXPECT_EQ(WebSchemeHandlerRequest::IncStrongRefIfValid(addr), nullptr);
+    reused->~ReusedObject();
+}
+
+HWTEST_F(WebSchemeHandlerRequestTest, Release_Nullptr_NoCrash, TestSize.Level1)
+{
+    WebSchemeHandlerRequest::Release(nullptr);
+    EXPECT_EQ(WebSchemeHandlerRequest::IncStrongRefIfValid(0), nullptr);
+}
+
+HWTEST_F(WebSchemeHandlerRequestTest, Release_InvalidAddr_NoCrash, TestSize.Level1)
+{
+    WebSchemeHandlerRequest::Release(reinterpret_cast<WebSchemeHandlerRequest*>(0x41414141));
+    EXPECT_EQ(WebSchemeHandlerRequest::IncStrongRefIfValid(0x41414141), nullptr);
+}
+
+HWTEST_F(WebSchemeHandlerRequestTest, Release_DestroyedInstance_NoCrash, TestSize.Level1)
+{
+    auto* request = new WebSchemeHandlerRequest();
+    int64_t addr = reinterpret_cast<int64_t>(request);
+    delete request;
+    WebSchemeHandlerRequest::Release(reinterpret_cast<WebSchemeHandlerRequest*>(addr));
+    EXPECT_EQ(WebSchemeHandlerRequest::IncStrongRefIfValid(addr), nullptr);
+}
+
+HWTEST_F(WebSchemeHandlerRequestTest, Release_RefCountGreaterThanOne_KeepsInstanceAlive, TestSize.Level1)
+{
+    auto* request = new WebSchemeHandlerRequest();
+    int64_t addr = reinterpret_cast<int64_t>(request);
+    ASSERT_EQ(WebSchemeHandlerRequest::IncStrongRefIfValid(addr), request);
+    ASSERT_EQ(WebSchemeHandlerRequest::IncStrongRefIfValid(addr), request);
+    WebSchemeHandlerRequest::Release(request);
+    EXPECT_EQ(WebSchemeHandlerRequest::IncStrongRefIfValid(addr), request);
+    WebSchemeHandlerRequest::Release(request);
+    WebSchemeHandlerRequest::Release(request);
+    WebSchemeHandlerRequest::Release(request);
 }
 } // namespace NWeb
 } // namespace OHOS

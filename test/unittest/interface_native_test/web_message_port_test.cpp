@@ -16,6 +16,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <memory>
+#include <new>
 #include <string>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -572,6 +573,99 @@ HWTEST_F(WebMessagePortTest, WebMessagePortTest_LogDomain_011, TestSize.Level1)
     EXPECT_EQ(port.SetPortMessageCallback(nullptr), NWebError::CAN_NOT_REGISTER_MESSAGE_EVENT);
 
     g_fakeUidEnabled = false;
+}
+
+HWTEST_F(WebMessagePortTest, IncRefCountIfValid_LiveInstance_ReturnsPtrAndIncrements, TestSize.Level1)
+{
+    std::string handle = "portHandle";
+    auto* port = new WebMessagePort(TEST_NWEB_ID, handle, false);
+    int32_t refCountBefore = port->RefCount();
+    auto* result = WebMessagePort::IncRefCountIfValid(reinterpret_cast<int64_t>(port));
+    EXPECT_EQ(result, port);
+    EXPECT_EQ(port->RefCount(), refCountBefore + 1);
+    WebMessagePort::Release(port);
+}
+
+HWTEST_F(WebMessagePortTest, IncRefCountIfValid_ZeroAddr_ReturnsNullptr, TestSize.Level1)
+{
+    EXPECT_EQ(WebMessagePort::IncRefCountIfValid(0), nullptr);
+}
+
+HWTEST_F(WebMessagePortTest, IncRefCountIfValid_InvalidAddr_ReturnsNullptr, TestSize.Level1)
+{
+    EXPECT_EQ(WebMessagePort::IncRefCountIfValid(0x41414141), nullptr);
+}
+
+HWTEST_F(WebMessagePortTest, IncRefCountIfValid_DestroyedInstance_ReturnsNullptr, TestSize.Level1)
+{
+    std::string handle = "portHandle";
+    auto* port = new WebMessagePort(TEST_NWEB_ID, handle, false);
+    int64_t addr = reinterpret_cast<int64_t>(port);
+    delete port;
+    EXPECT_EQ(WebMessagePort::IncRefCountIfValid(addr), nullptr);
+}
+
+HWTEST_F(WebMessagePortTest, IncRefCountIfValid_AddressReusedByOtherObject_ReturnsNullptr, TestSize.Level1)
+{
+    std::string handle = "portHandle";
+    alignas(WebMessagePort) unsigned char storage[sizeof(WebMessagePort)];
+    auto* port = new (storage) WebMessagePort(TEST_NWEB_ID, handle, false);
+    int64_t addr = reinterpret_cast<int64_t>(port);
+    port->~WebMessagePort();
+
+    struct ReusedObject {
+        int64_t data = 0;
+    };
+    auto* reused = new (storage) ReusedObject();
+    EXPECT_EQ(WebMessagePort::IncRefCountIfValid(addr), nullptr);
+    reused->~ReusedObject();
+}
+
+HWTEST_F(WebMessagePortTest, Release_Nullptr_NoCrash, TestSize.Level1)
+{
+    WebMessagePort::Release(nullptr);
+    EXPECT_EQ(WebMessagePort::IncRefCountIfValid(0), nullptr);
+}
+
+HWTEST_F(WebMessagePortTest, Release_InvalidAddr_NoCrash, TestSize.Level1)
+{
+    WebMessagePort::Release(reinterpret_cast<WebMessagePort*>(0x41414141));
+    EXPECT_EQ(WebMessagePort::IncRefCountIfValid(0x41414141), nullptr);
+}
+
+HWTEST_F(WebMessagePortTest, Release_DestroyedInstance_NoCrash, TestSize.Level1)
+{
+    std::string handle = "portHandle";
+    auto* port = new WebMessagePort(TEST_NWEB_ID, handle, false);
+    int64_t addr = reinterpret_cast<int64_t>(port);
+    delete port;
+    WebMessagePort::Release(reinterpret_cast<WebMessagePort*>(addr));
+    EXPECT_EQ(WebMessagePort::IncRefCountIfValid(addr), nullptr);
+}
+
+HWTEST_F(WebMessagePortTest, Release_RefCountGreaterThanOne_KeepsInstanceAlive, TestSize.Level1)
+{
+    std::string handle = "portHandle";
+    auto* port = new WebMessagePort(TEST_NWEB_ID, handle, false);
+    int64_t addr = reinterpret_cast<int64_t>(port);
+    ASSERT_EQ(WebMessagePort::IncRefCountIfValid(addr), port);
+    ASSERT_EQ(WebMessagePort::IncRefCountIfValid(addr), port);
+    WebMessagePort::Release(port);
+    EXPECT_EQ(port->RefCount(), 1);
+    EXPECT_EQ(WebMessagePort::IncRefCountIfValid(addr), port);
+    WebMessagePort::Release(port);
+    WebMessagePort::Release(port);
+}
+
+HWTEST_F(WebMessagePortTest, Release_TwiceAfterDelete_SecondIgnored, TestSize.Level1)
+{
+    std::string handle = "portHandle";
+    auto* port = new WebMessagePort(TEST_NWEB_ID, handle, false);
+    int64_t addr = reinterpret_cast<int64_t>(port);
+    ASSERT_EQ(WebMessagePort::IncRefCountIfValid(addr), port);
+    WebMessagePort::Release(port);
+    WebMessagePort::Release(reinterpret_cast<WebMessagePort*>(addr));
+    EXPECT_EQ(WebMessagePort::IncRefCountIfValid(addr), nullptr);
 }
 } // namespace NWeb
 } // namespace OHOS

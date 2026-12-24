@@ -28,7 +28,10 @@ class WebMessagePort : public TransferReferencedCount {
 public:
     WebMessagePort(int32_t nwebId, std::string& port, bool isExtentionType);
 
-    ~WebMessagePort() = default;
+    ~WebMessagePort();
+
+    static WebMessagePort* IncRefCountIfValid(int64_t addr);
+    static void Release(WebMessagePort* msgPort);
 
     ErrCode ClosePort();
 

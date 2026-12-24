@@ -178,10 +178,11 @@ void WebSchemeHandler::RequestStart(
         env->DestroyLocalScope();
         return;
     }
+    schemeHandlerRequest->IncStrongRef(nullptr);
     sptr<WebResourceHandler> resourceHandler = new (std::nothrow) WebResourceHandler(arkwebResourceHandler);
     if (resourceHandler == nullptr) {
         WVLOG_E("RequestStart, new resourceHandler failed");
-        schemeHandlerRequest->DecStrongRef(schemeHandlerRequest);
+        WebSchemeHandlerRequest::Release(schemeHandlerRequest);
         env->DestroyLocalScope();
         return;
     }
@@ -189,8 +190,7 @@ void WebSchemeHandler::RequestStart(
     ani_object requestObject = {};
     if (!AniParseUtils::CreateObjectVoid(env, ANI_WEB_WEBSCHEME_HANDLER_REQUEST_CLASS_NAME, requestObject)) {
         WVLOG_E("[SchemeHandler] CreaterequestObject failed");
-        schemeHandlerRequest->DecStrongRef(schemeHandlerRequest);
-        resourceHandler->DecStrongRef(resourceHandler);
+        WebSchemeHandlerRequest::Release(schemeHandlerRequest);
         env->DestroyLocalScope();
         return;
     }
@@ -198,20 +198,24 @@ void WebSchemeHandler::RequestStart(
     ani_object resourceObject = {};
     if (!AniParseUtils::CreateObjectVoid(env, ANI_WEB_RESOURCE_HANDLER_CLASS_NAME, resourceObject)) {
         WVLOG_E("[SchemeHandler] CreateresourceObject Failed");
-        schemeHandlerRequest->DecStrongRef(schemeHandlerRequest);
-        resourceHandler->DecStrongRef(resourceHandler);
+        WebSchemeHandlerRequest::Release(schemeHandlerRequest);
         env->DestroyLocalScope();
         return;
     }
+    bool userDataSet = false;
     if (OH_ArkWebResourceRequest_SetUserData(request, resourceHandler.GetRefPtr()) != 0) {
         WVLOG_E("OH_ArkWebResourceRequest_SetUserData failed");
     } else {
         resourceHandler->IncStrongRef(nullptr);
+        userDataSet = true;
     }
     if (!AniParseUtils::Wrap(env, requestObject, ANI_WEB_WEBSCHEME_HANDLER_REQUEST_CLASS_NAME,
         reinterpret_cast<ani_long>(schemeHandlerRequest))) {
         WVLOG_E("[SchemeHandler] WebSchemeHandlerRequest wrap failed");
-        schemeHandlerRequest->DecStrongRef(schemeHandlerRequest);
+        WebSchemeHandlerRequest::Release(schemeHandlerRequest);
+        if (userDataSet) {
+            WebResourceHandler::Release(resourceHandler.GetRefPtr());
+        }
         schemeHandlerRequest = nullptr;
         env->DestroyLocalScope();
         return;
@@ -220,8 +224,9 @@ void WebSchemeHandler::RequestStart(
     if (!AniParseUtils::Wrap(env, resourceObject, ANI_WEB_RESOURCE_HANDLER_CLASS_NAME,
         reinterpret_cast<ani_long>(resourceHandler.GetRefPtr()))) {
         WVLOG_E("[SchemeHandler] WebResourceHandler wrap failed");
-        resourceHandler->DecStrongRef(resourceHandler);
-        resourceHandler = nullptr;
+        if (userDataSet) {
+            WebResourceHandler::Release(resourceHandler.GetRefPtr());
+        }
         env->DestroyLocalScope();
         return;
     }
@@ -242,7 +247,7 @@ void WebSchemeHandler::RequestStart(
         *intercept = false;
         env->DestroyLocalScope();
         resourceHandler->SetFinishFlag();
-        resourceHandler->DecStrongRef(resourceHandler);
+        WebResourceHandler::Release(resourceHandler.GetRefPtr());
         return;
     }
     if (!AniParseUtils::ParseBoolean(env, fnReturnVal, *intercept)) {
@@ -252,7 +257,7 @@ void WebSchemeHandler::RequestStart(
     env->DestroyLocalScope();
     if (!*intercept) {
         resourceHandler->SetFinishFlag();
-        resourceHandler->DecStrongRef(resourceHandler);
+        WebResourceHandler::Release(resourceHandler.GetRefPtr());
     }
 }
 
@@ -264,30 +269,30 @@ void WebSchemeHandler::RequestStopAfterWorkCb(const std::shared_ptr<RequestStopP
     }
     if (param->vm_ == nullptr) {
         WVLOG_E("RequestStopAfterWorkCb: nil vm");
-        param->request_->DecStrongRef(param->request_);
+        WebSchemeHandlerRequest::Release(param->request_);
         return;
     }
     ani_env* env = nullptr;
     if (param->vm_->GetEnv(ANI_VERSION_1, &env) != ANI_OK) {
         WVLOG_E("RequestStopAfterWorkCb: GetEnv failed");
-        param->request_->DecStrongRef(param->request_);
+        WebSchemeHandlerRequest::Release(param->request_);
         return;
     }
     if (env == nullptr || !param->callbackRef_ || !param->isCallbackValid_ ||
         !param->isCallbackValid_->load(std::memory_order_acquire)) {
         WVLOG_E("RequestStopAfterWorkCb: callbackRef_ or env is invalid");
-        param->request_->DecStrongRef(param->request_);
+        WebSchemeHandlerRequest::Release(param->request_);
         return;
     }
     if (!NotifyRequestStop(env, param)) {
-        param->request_->DecStrongRef(param->request_);
+        WebSchemeHandlerRequest::Release(param->request_);
         return;
     }
     WebResourceHandler* resourceHandler =
         reinterpret_cast<WebResourceHandler*>(OH_ArkWebResourceRequest_GetUserData(param->arkWebRequest_));
     if (resourceHandler) {
         resourceHandler->SetFinishFlag();
-        resourceHandler->DecStrongRef(resourceHandler);
+        WebResourceHandler::Release(resourceHandler);
     }
 }
 
@@ -369,6 +374,7 @@ void WebSchemeHandler::RequestStop(const ArkWeb_ResourceRequest* resourceRequest
         vm_->DetachCurrentThread();
         return;
     }
+    request->IncStrongRef(nullptr);
     auto param = std::make_shared<RequestStopParam>();
     param->vm_ = vm_;
     param->callbackRef_ = request_stop_callback_;
@@ -378,7 +384,7 @@ void WebSchemeHandler::RequestStop(const ArkWeb_ResourceRequest* resourceRequest
     auto task = [param]() { WebSchemeHandler::RequestStopAfterWorkCb(param); };
     if (!mainHandler_->PostTask(task, TASK_ID)) {
         WVLOG_E("RequestStop: PostTask failed");
-        request->DecStrongRef(request);
+        WebSchemeHandlerRequest::Release(request);
         vm_->DetachCurrentThread();
         return;
     }

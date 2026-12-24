@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include <new>
 
 #include "base/web/webview/interfaces/kits/nativecommon/web_history_list.h"
 #include "base/web/webview/ohos_interface/include/ohos_nweb/nweb_history_list.h"
@@ -96,6 +97,93 @@ HWTEST_F(WebHistoryListTest, GetItem_HistoryListIsNotNull_ReturnsItem, TestSize.
     WebHistoryList webHistoryList(mockList);
     std::shared_ptr<NWebHistoryItem> item = webHistoryList.GetItem(0);
     EXPECT_NE(nullptr, item);
+}
+
+HWTEST_F(WebHistoryListTest, IncRefCountIfValid_LiveInstance_ReturnsPtrAndIncrements, TestSize.Level1)
+{
+    auto* list = new WebHistoryList(nullptr);
+    int32_t refCountBefore = list->RefCount();
+    auto* result = WebHistoryList::IncRefCountIfValid(reinterpret_cast<int64_t>(list));
+    EXPECT_EQ(result, list);
+    EXPECT_EQ(list->RefCount(), refCountBefore + 1);
+    WebHistoryList::Release(list);
+}
+
+HWTEST_F(WebHistoryListTest, IncRefCountIfValid_ZeroAddr_ReturnsNullptr, TestSize.Level1)
+{
+    EXPECT_EQ(WebHistoryList::IncRefCountIfValid(0), nullptr);
+}
+
+HWTEST_F(WebHistoryListTest, IncRefCountIfValid_InvalidAddr_ReturnsNullptr, TestSize.Level1)
+{
+    EXPECT_EQ(WebHistoryList::IncRefCountIfValid(0x41414141), nullptr);
+}
+
+HWTEST_F(WebHistoryListTest, IncRefCountIfValid_DestroyedInstance_ReturnsNullptr, TestSize.Level1)
+{
+    auto* list = new WebHistoryList(nullptr);
+    int64_t addr = reinterpret_cast<int64_t>(list);
+    delete list;
+    EXPECT_EQ(WebHistoryList::IncRefCountIfValid(addr), nullptr);
+}
+
+HWTEST_F(WebHistoryListTest, IncRefCountIfValid_AddressReusedByOtherObject_ReturnsNullptr, TestSize.Level1)
+{
+    alignas(WebHistoryList) unsigned char storage[sizeof(WebHistoryList)];
+    auto* list = new (storage) WebHistoryList(nullptr);
+    int64_t addr = reinterpret_cast<int64_t>(list);
+    list->~WebHistoryList();
+
+    struct ReusedObject {
+        int64_t data = 0;
+    };
+    auto* reused = new (storage) ReusedObject();
+    EXPECT_EQ(WebHistoryList::IncRefCountIfValid(addr), nullptr);
+    reused->~ReusedObject();
+}
+
+HWTEST_F(WebHistoryListTest, Release_Nullptr_NoCrash, TestSize.Level1)
+{
+    WebHistoryList::Release(nullptr);
+    EXPECT_EQ(WebHistoryList::IncRefCountIfValid(0), nullptr);
+}
+
+HWTEST_F(WebHistoryListTest, Release_InvalidAddr_NoCrash, TestSize.Level1)
+{
+    WebHistoryList::Release(reinterpret_cast<WebHistoryList*>(0x41414141));
+    EXPECT_EQ(WebHistoryList::IncRefCountIfValid(0x41414141), nullptr);
+}
+
+HWTEST_F(WebHistoryListTest, Release_DestroyedInstance_NoCrash, TestSize.Level1)
+{
+    auto* list = new WebHistoryList(nullptr);
+    int64_t addr = reinterpret_cast<int64_t>(list);
+    delete list;
+    WebHistoryList::Release(reinterpret_cast<WebHistoryList*>(addr));
+    EXPECT_EQ(WebHistoryList::IncRefCountIfValid(addr), nullptr);
+}
+
+HWTEST_F(WebHistoryListTest, Release_RefCountGreaterThanOne_KeepsInstanceAlive, TestSize.Level1)
+{
+    auto* list = new WebHistoryList(nullptr);
+    int64_t addr = reinterpret_cast<int64_t>(list);
+    ASSERT_EQ(WebHistoryList::IncRefCountIfValid(addr), list);
+    ASSERT_EQ(WebHistoryList::IncRefCountIfValid(addr), list);
+    WebHistoryList::Release(list);
+    EXPECT_EQ(list->RefCount(), 1);
+    EXPECT_EQ(WebHistoryList::IncRefCountIfValid(addr), list);
+    WebHistoryList::Release(list);
+    WebHistoryList::Release(list);
+}
+
+HWTEST_F(WebHistoryListTest, Release_TwiceAfterDelete_SecondIgnored, TestSize.Level1)
+{
+    auto* list = new WebHistoryList(nullptr);
+    int64_t addr = reinterpret_cast<int64_t>(list);
+    ASSERT_EQ(WebHistoryList::IncRefCountIfValid(addr), list);
+    WebHistoryList::Release(list);
+    WebHistoryList::Release(reinterpret_cast<WebHistoryList*>(addr));
+    EXPECT_EQ(WebHistoryList::IncRefCountIfValid(addr), nullptr);
 }
 } // namespace NWeb
 } // namespace OHOS

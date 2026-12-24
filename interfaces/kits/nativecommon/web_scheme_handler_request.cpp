@@ -18,16 +18,34 @@
 #include "nweb.h"
 #include "nweb_log.h"
 
+#include <mutex>
+#include <set>
+
 namespace OHOS {
 namespace NWeb {
 
+namespace {
+std::recursive_mutex g_webSchemeHandlerRequestMutex;
+std::set<WebSchemeHandlerRequest*>& GetWebSchemeHandlerRequestRegistry()
+{
+    static std::set<WebSchemeHandlerRequest*> registry;
+    return registry;
+}
+} // namespace
+
 WebSchemeHandlerRequest::WebSchemeHandlerRequest()
 {
+    std::lock_guard<std::recursive_mutex> lock(g_webSchemeHandlerRequestMutex);
+    GetWebSchemeHandlerRequestRegistry().insert(this);
     WVLOG_D("WebSchemeHandlerRequest::WebSchemeHandlerRequest");
 }
 
 WebSchemeHandlerRequest::WebSchemeHandlerRequest(const ArkWeb_ResourceRequest* request)
 {
+    {
+        std::lock_guard<std::recursive_mutex> lock(g_webSchemeHandlerRequestMutex);
+        GetWebSchemeHandlerRequestRegistry().insert(this);
+    }
     OH_ArkWebResourceRequest_GetUrl(request, &url_);
     OH_ArkWebResourceRequest_GetMethod(request, &method_);
     OH_ArkWebResourceRequest_GetReferrer(request, &referrer_);
@@ -67,6 +85,10 @@ WebSchemeHandlerRequest::WebSchemeHandlerRequest(const ArkWeb_ResourceRequest* r
 
 WebSchemeHandlerRequest::~WebSchemeHandlerRequest()
 {
+    {
+        std::lock_guard<std::recursive_mutex> lock(g_webSchemeHandlerRequestMutex);
+        GetWebSchemeHandlerRequestRegistry().erase(this);
+    }
     WVLOG_D("WebSchemeHandlerRequest::~WebSchemeHandlerRequest");
     OH_ArkWeb_ReleaseString(url_);
     OH_ArkWeb_ReleaseString(method_);
@@ -76,6 +98,36 @@ WebSchemeHandlerRequest::~WebSchemeHandlerRequest()
         OH_ArkWebResourceRequest_DestroyHttpBodyStream(stream_);
         stream_ = nullptr;
     }
+}
+
+WebSchemeHandlerRequest* WebSchemeHandlerRequest::IncStrongRefIfValid(int64_t addr)
+{
+    WebSchemeHandlerRequest* handler = reinterpret_cast<WebSchemeHandlerRequest*>(addr);
+    if (handler == nullptr) {
+        return nullptr;
+    }
+    std::lock_guard<std::recursive_mutex> lock(g_webSchemeHandlerRequestMutex);
+    if (GetWebSchemeHandlerRequestRegistry().find(handler) == GetWebSchemeHandlerRequestRegistry().end()) {
+        WVLOG_E("web scheme handler request %{private}016llx is not a valid live handler",
+            static_cast<unsigned long long>(addr));
+        return nullptr;
+    }
+    handler->IncStrongRef(nullptr);
+    return handler;
+}
+
+void WebSchemeHandlerRequest::Release(WebSchemeHandlerRequest* handler)
+{
+    if (handler == nullptr) {
+        return;
+    }
+    std::lock_guard<std::recursive_mutex> lock(g_webSchemeHandlerRequestMutex);
+    if (GetWebSchemeHandlerRequestRegistry().find(handler) == GetWebSchemeHandlerRequestRegistry().end()) {
+        WVLOG_E("web scheme handler request %{private}016llx is not a valid live handler",
+            reinterpret_cast<unsigned long long>(handler));
+        return;
+    }
+    handler->DecStrongRef(handler);
 }
 
 char* WebSchemeHandlerRequest::GetRequestUrl()

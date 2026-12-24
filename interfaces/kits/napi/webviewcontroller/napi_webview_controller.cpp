@@ -2704,15 +2704,18 @@ napi_value NapiWebMessagePort::JsConstructor(napi_env env, napi_callback_info in
         WVLOG_E("new msg port failed");
         return nullptr;
     }
-    NAPI_CALL(env, napi_wrap(env, thisVar, msgPort,
+    msgPort->IncRefCount();
+    napi_status status = napi_wrap(env, thisVar, msgPort,
         [](napi_env env, void *data, void *hint) {
             WebMessagePort *msgPort = static_cast<WebMessagePort *>(data);
-            if (msgPort && msgPort->DecRefCount() <= 0) {
-                delete msgPort;
-            }
+            WebMessagePort::Release(msgPort);
         },
-        nullptr, nullptr));
-    msgPort->IncRefCount();
+        nullptr, nullptr);
+    if (status != napi_ok) {
+        WVLOG_E("wrap msg port failed");
+        WebMessagePort::Release(msgPort);
+        return nullptr;
+    }
     return thisVar;
 }
 
@@ -4930,16 +4933,18 @@ napi_value NapiWebviewController::getBackForwardEntries(napi_env env, napi_callb
         return result;
     }
 
-    NAPI_CALL(env, napi_wrap(env, result, webHistoryList,
+    webHistoryList->IncRefCount();
+    napi_status status = napi_wrap(env, result, webHistoryList,
         [](napi_env env, void *data, void *hint) {
             WebHistoryList *webHistoryList = static_cast<WebHistoryList *>(data);
-            if (webHistoryList && webHistoryList->DecRefCount() <= 0) {
-                delete webHistoryList;
-            }
+            WebHistoryList::Release(webHistoryList);
         },
-        nullptr, nullptr));
-
-    webHistoryList->IncRefCount();
+        nullptr, nullptr);
+    if (status != napi_ok) {
+        WVLOG_E("wrap webHistoryList failed");
+        WebHistoryList::Release(webHistoryList);
+        return result;
+    }
     return result;
 }
 
@@ -9393,20 +9398,17 @@ static napi_value CreateBackForwardList(
     napi_create_int32(env, size, &jsSize);
     napi_set_named_property(env, jsValue, "size", jsSize);
 
-    NAPI_CALL(env, napi_wrap(env, jsValue, webHistoryList,
-        [](napi_env env, void *data, void *hint) {
-            WebHistoryList *webHistoryList = static_cast<WebHistoryList *>(data);
-            if (webHistoryList && webHistoryList->DecRefCount() <= 0) {
-                delete webHistoryList;
-            }
-        },
-        nullptr, nullptr));
-    webHistoryList->IncRefCount();
     napi_property_descriptor resultFuncs[] = {
         DECLARE_NAPI_FUNCTION("getItemAtIndex", NapiWebHistoryList::GetItem)
     };
 
     NAPI_CALL(env, napi_define_properties(env, jsValue, sizeof(resultFuncs) / sizeof(resultFuncs[0]), resultFuncs));
+    NAPI_CALL(env, napi_wrap(env, jsValue, webHistoryList,
+        [](napi_env env, void *data, void *hint) {
+            WebHistoryList *webHistoryList = static_cast<WebHistoryList *>(data);
+            WebHistoryList::Release(webHistoryList);
+        },
+        nullptr, nullptr));
     return jsValue;
 }
 
@@ -9433,15 +9435,17 @@ napi_value ArkWebTransfer::CreateBackForwardListTransfer(napi_env env, napi_call
         return result;
     }
 
-    WebHistoryList* historyList =  reinterpret_cast<WebHistoryList*>(addr);
+    WebHistoryList* historyList = WebHistoryList::IncRefCountIfValid(addr);
     if (historyList == nullptr) {
-        WVLOG_E("[CreateBackForwardListTransfer] historyList is null");
+        WVLOG_E("[CreateBackForwardListTransfer] historyList addr %{public}016llx is invalid",
+            static_cast<unsigned long long>(addr));
         return result;
     }
     napi_value jsValue = CreateBackForwardList(env, historyList, currentIndex, size);
     if (jsValue) {
         return jsValue;
     }
+    WebHistoryList::Release(historyList);
     return result;
 }
 
@@ -9454,16 +9458,6 @@ static napi_value CreateMessagePort(napi_env env, WebMessagePort* messagePort, b
     napi_get_boolean(env, isExtentionType, &jsExtention);
     napi_set_named_property(env, jsValue, "isExtentionType", jsExtention);
 
-    NAPI_CALL(env, napi_wrap(env, jsValue, messagePort,
-        [](napi_env env, void *data, void *hint) {
-            WebMessagePort *msgPort = static_cast<WebMessagePort *>(data);
-            if (msgPort && msgPort->DecRefCount() <= 0) {
-                delete msgPort;
-            }
-        },
-        nullptr, nullptr));
-    messagePort->IncRefCount();
-
     napi_property_descriptor resultFuncs[] = {
         DECLARE_NAPI_FUNCTION("close", NapiWebMessagePort::Close),
         DECLARE_NAPI_FUNCTION("postMessageEvent", NapiWebMessagePort::PostMessageEvent),
@@ -9473,6 +9467,12 @@ static napi_value CreateMessagePort(napi_env env, WebMessagePort* messagePort, b
     };
 
     NAPI_CALL(env, napi_define_properties(env, jsValue, sizeof(resultFuncs) / sizeof(resultFuncs[0]), resultFuncs));
+    NAPI_CALL(env, napi_wrap(env, jsValue, messagePort,
+        [](napi_env env, void *data, void *hint) {
+            WebMessagePort *msgPort = static_cast<WebMessagePort *>(data);
+            WebMessagePort::Release(msgPort);
+        },
+        nullptr, nullptr));
     return jsValue;
 }
 
@@ -9497,15 +9497,17 @@ napi_value ArkWebTransfer::CreateWebMessagePortTransfer(napi_env env, napi_callb
         return result;
     }
 
-    WebMessagePort* messagePort =  reinterpret_cast<WebMessagePort*>(addr);
+    WebMessagePort* messagePort = WebMessagePort::IncRefCountIfValid(addr);
     if (messagePort == nullptr) {
-        WVLOG_E("[CreateWebMessagePortTransfer] messagePort is null");
+        WVLOG_E("[CreateWebMessagePortTransfer] messagePort addr %{public}016llx is invalid",
+            static_cast<unsigned long long>(addr));
         return result;
     }
     napi_value jsValue = CreateMessagePort(env, messagePort, isExtentionType);
     if (jsValue) {
         return jsValue;
     }
+    WebMessagePort::Release(messagePort);
     return result;
 }
 
@@ -9513,16 +9515,6 @@ static napi_value CreateWebResourceHandler(napi_env env, WebResourceHandler* res
 {
     napi_value jsValue = nullptr;
     napi_create_object(env, &jsValue);
-
-    NAPI_CALL(env, napi_wrap(env, jsValue, resourceHandler,
-        [](napi_env env, void *data, void *hint) {
-            WebResourceHandler *handler = static_cast<WebResourceHandler *>(data);
-            if (handler) {
-                handler->DecStrongRef(handler);
-            }
-        },
-        nullptr, nullptr));
-    resourceHandler->IncStrongRef(nullptr);
 
     napi_property_descriptor resultFuncs[] = {
         DECLARE_NAPI_FUNCTION("didReceiveResponse", NapiWebResourceHandler::JS_DidReceiveResponse),
@@ -9532,6 +9524,12 @@ static napi_value CreateWebResourceHandler(napi_env env, WebResourceHandler* res
     };
 
     NAPI_CALL(env, napi_define_properties(env, jsValue, sizeof(resultFuncs) / sizeof(resultFuncs[0]), resultFuncs));
+    NAPI_CALL(env, napi_wrap(env, jsValue, resourceHandler,
+        [](napi_env env, void *data, void *hint) {
+            WebResourceHandler *handler = static_cast<WebResourceHandler *>(data);
+            WebResourceHandler::Release(handler);
+        },
+        nullptr, nullptr));
     return jsValue;
 }
 
@@ -9554,15 +9552,17 @@ napi_value ArkWebTransfer::CreateWebResourceHandlerTransfer(napi_env env, napi_c
         return result;
     }
 
-    WebResourceHandler* resourceHandler =  reinterpret_cast<WebResourceHandler*>(addr);
+    WebResourceHandler* resourceHandler = WebResourceHandler::IncStrongRefIfValid(addr);
     if (resourceHandler == nullptr) {
-        WVLOG_E("[CreateWebResourceHandlerTransfer] resourceHandler is null");
+        WVLOG_E("[CreateWebResourceHandlerTransfer] resourceHandler addr %{public}016llx is invalid",
+            static_cast<unsigned long long>(addr));
         return result;
     }
     napi_value jsValue = CreateWebResourceHandler(env, resourceHandler);
     if (jsValue) {
         return jsValue;
     }
+    WebResourceHandler::Release(resourceHandler);
     return result;
 }
 
@@ -9570,16 +9570,6 @@ static napi_value CreateWebSchemeHandlerRequest(napi_env env, WebSchemeHandlerRe
 {
     napi_value jsValue = nullptr;
     napi_create_object(env, &jsValue);
-
-    NAPI_CALL(env, napi_wrap(env, jsValue, schemeHandlerRequest,
-        [](napi_env env, void *data, void *hint) {
-            WebSchemeHandlerRequest *handler = static_cast<WebSchemeHandlerRequest *>(data);
-            if (handler) {
-                handler->DecStrongRef(handler);
-            }
-        },
-        nullptr, nullptr));
-    schemeHandlerRequest->IncStrongRef(nullptr);
 
     napi_property_descriptor resultFuncs[] = {
         DECLARE_NAPI_FUNCTION("getHeader", NapiWebSchemeHandlerRequest::JS_GetHeader),
@@ -9595,6 +9585,12 @@ static napi_value CreateWebSchemeHandlerRequest(napi_env env, WebSchemeHandlerRe
     };
 
     NAPI_CALL(env, napi_define_properties(env, jsValue, sizeof(resultFuncs) / sizeof(resultFuncs[0]), resultFuncs));
+    NAPI_CALL(env, napi_wrap(env, jsValue, schemeHandlerRequest,
+        [](napi_env env, void *data, void *hint) {
+            WebSchemeHandlerRequest *handler = static_cast<WebSchemeHandlerRequest *>(data);
+            WebSchemeHandlerRequest::Release(handler);
+        },
+        nullptr, nullptr));
     return jsValue;
 }
 
@@ -9617,15 +9613,17 @@ napi_value ArkWebTransfer::CreateWebSchemeHandlerRequestTransfer(napi_env env, n
         return result;
     }
 
-    WebSchemeHandlerRequest* schemeHandlerRequest =  reinterpret_cast<WebSchemeHandlerRequest*>(addr);
+    WebSchemeHandlerRequest* schemeHandlerRequest = WebSchemeHandlerRequest::IncStrongRefIfValid(addr);
     if (schemeHandlerRequest == nullptr) {
-        WVLOG_E("[CreateWebSchemeHandlerRequestTransfer] schemeHandlerRequest is null");
+        WVLOG_E("[CreateWebSchemeHandlerRequestTransfer] schemeHandlerRequest addr %{public}016llx is invalid",
+            static_cast<unsigned long long>(addr));
         return result;
     }
     napi_value jsValue = CreateWebSchemeHandlerRequest(env, schemeHandlerRequest);
     if (jsValue) {
         return jsValue;
     }
+    WebSchemeHandlerRequest::Release(schemeHandlerRequest);
     return result;
 }
 

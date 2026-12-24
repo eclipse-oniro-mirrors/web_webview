@@ -28,6 +28,10 @@ public:
     explicit WebResourceHandler();
     explicit WebResourceHandler(const ArkWeb_ResourceHandler* handler);
     ~WebResourceHandler();
+
+    static WebResourceHandler* IncStrongRefIfValid(int64_t addr);
+    static void Release(WebResourceHandler* handler);
+
     int32_t DidReceiveResponse(const ArkWeb_Response* response);
     int32_t DidReceiveResponseBody(const uint8_t* buffer, int64_t buflen);
     int32_t DidFinish();

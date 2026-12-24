@@ -79,7 +79,56 @@ ohos_unittest("napi_webview_controller_test") {
   defines = [ "WEBVIEW_UNIT_TEST" ]
 }
 
+ohos_unittest("web_scheme_handler_test") {
+  module_out_path = module_output_path
+
+  sources = [
+    "web_scheme_handler_unittest.cpp",
+    "$webview_path/interfaces/kits/napi/common/business_error.cpp",
+    "$webview_path/interfaces/kits/napi/common/napi_parse_utils.cpp",
+    "$webview_path/interfaces/kits/napi/webviewcontroller/web_scheme_handler.cpp",
+    "$webview_path/interfaces/kits/nativecommon/web_resource_handler.cpp",
+    "$webview_path/interfaces/kits/nativecommon/web_scheme_handler_request.cpp",
+  ]
+
+  configs = [ ":module_private_config" ]
+
+  use_exceptions = true
+
+  deps = [
+    "../../../arkweb_utils:libarkweb_utils",
+    "../../../interfaces/kits/napi:webview_napi",
+    "../../../interfaces/kits/nativecommon:webview_common",
+    "$webview_path/interfaces/native:ohweb",
+    "../../../ohos_adapter:nweb_ohos_adapter",
+    "../../../ohos_nweb:libnweb",
+  ]
+
+  external_deps = [
+    "ability_base:extractortool",
+    "ability_runtime:app_context",
+    "ace_engine:ace_container_scope",
+    "bundle_framework:appexecfwk_base",
+    "bundle_framework:appexecfwk_core",
+    "c_utils:utils",
+    "googletest:gmock_main",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+    "image_framework:image",
+    "image_framework:image_native",
+    "init:libbegetutil",
+    "ipc:ipc_core",
+    "napi:ace_napi",
+    "libuv:uv",
+    "samgr:samgr_proxy",
+    "window_manager:libwm",
+  ]
+}
+
 group("unittest") {
   testonly = true
-  deps = [ ":napi_webview_controller_test" ]
+  deps = [
+    ":napi_webview_controller_test",
+    ":web_scheme_handler_test",
+  ]
 }

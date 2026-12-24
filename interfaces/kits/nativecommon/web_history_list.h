@@ -26,8 +26,11 @@ namespace NWeb {
 
 class WebHistoryList : public TransferReferencedCount {
 public:
-    explicit WebHistoryList(std::shared_ptr<NWebHistoryList> sptrHistoryList) : sptrHistoryList_(sptrHistoryList) {};
-    ~WebHistoryList() = default;
+    explicit WebHistoryList(std::shared_ptr<NWebHistoryList> sptrHistoryList);
+    ~WebHistoryList();
+
+    static WebHistoryList* IncRefCountIfValid(int64_t addr);
+    static void Release(WebHistoryList* historyList);
 
     int32_t GetCurrentIndex();
 

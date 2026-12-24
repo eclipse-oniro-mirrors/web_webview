@@ -30,6 +30,9 @@ public:
     explicit WebSchemeHandlerRequest(const ArkWeb_ResourceRequest* request);
     ~WebSchemeHandlerRequest();
 
+    static WebSchemeHandlerRequest* IncStrongRefIfValid(int64_t addr);
+    static void Release(WebSchemeHandlerRequest* handler);
+
     char* GetRequestUrl();
     char* GetMethod();
     char* GetReferrer();

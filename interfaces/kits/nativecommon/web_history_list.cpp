@@ -14,8 +14,72 @@
  */
 #include "web_history_list.h"
 
+#include <mutex>
+#include <set>
+
 namespace OHOS {
 namespace NWeb {
+
+namespace {
+std::mutex g_webHistoryListMutex;
+std::set<WebHistoryList*>& GetWebHistoryListRegistry()
+{
+    static std::set<WebHistoryList*> registry;
+    return registry;
+}
+} // namespace
+
+WebHistoryList::WebHistoryList(std::shared_ptr<NWebHistoryList> sptrHistoryList)
+    : sptrHistoryList_(sptrHistoryList)
+{
+    std::lock_guard<std::mutex> lock(g_webHistoryListMutex);
+    GetWebHistoryListRegistry().insert(this);
+}
+
+WebHistoryList::~WebHistoryList()
+{
+    std::lock_guard<std::mutex> lock(g_webHistoryListMutex);
+    GetWebHistoryListRegistry().erase(this);
+}
+
+WebHistoryList* WebHistoryList::IncRefCountIfValid(int64_t addr)
+{
+    WebHistoryList* historyList = reinterpret_cast<WebHistoryList*>(addr);
+    if (historyList == nullptr) {
+        return nullptr;
+    }
+    std::lock_guard<std::mutex> lock(g_webHistoryListMutex);
+    if (GetWebHistoryListRegistry().find(historyList) == GetWebHistoryListRegistry().end()) {
+        WVLOG_E("web history list %{private}016llx is not a valid live history list",
+            static_cast<unsigned long long>(addr));
+        return nullptr;
+    }
+    historyList->IncRefCount();
+    return historyList;
+}
+
+void WebHistoryList::Release(WebHistoryList* historyList)
+{
+    if (historyList == nullptr) {
+        return;
+    }
+    bool needDelete = false;
+    {
+        std::lock_guard<std::mutex> lock(g_webHistoryListMutex);
+        if (GetWebHistoryListRegistry().find(historyList) == GetWebHistoryListRegistry().end()) {
+            WVLOG_E("web history list %{private}016llx is not a valid live history list",
+                reinterpret_cast<unsigned long long>(historyList));
+            return;
+        }
+        needDelete = historyList->DecRefCount() <= 0;
+        if (needDelete) {
+            GetWebHistoryListRegistry().erase(historyList);
+        }
+    }
+    if (needDelete) {
+        delete historyList;
+    }
+}
 
 std::shared_ptr<NWebHistoryItem> WebHistoryList::GetItem(int32_t index)
 {
