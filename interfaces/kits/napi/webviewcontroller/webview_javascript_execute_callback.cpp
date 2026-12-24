@@ -67,6 +67,27 @@ void WebviewJavaScriptExecuteCallback::InitJSExcute(napi_env env, napi_value exp
     napi_set_named_property(env, exports, JS_EXT_MSG_CLASS_NAME.c_str(), jsMsgExtClass);
 }
 
+WebviewJavaScriptExecuteCallback::~WebviewJavaScriptExecuteCallback()
+{
+    // If OnReceiveValue already claimed it, the queued uv work settles it.
+    if (delivered_.exchange(true)) {
+        return;
+    }
+    // Otherwise (dropped by engine on destroy) settle here to avoid hang/leak.
+    if (deferred_ != nullptr) {
+        // A local handle scope releases the created error value; harmless if an outer scope exists.
+        NApiScope scope(env_);
+        if (!scope.IsVaild()) {
+            WVLOG_E("WebviewJavaScriptExecuteCallback destructor: open handle scope failed.");
+            return;
+        }
+        napi_value error = BusinessError::CreateError(env_, NWebError::INIT_ERROR);
+        napi_reject_deferred(env_, deferred_, error);
+    } else if (callbackRef_ != nullptr) {
+        napi_delete_reference(env_, callbackRef_);
+    }
+}
+
 void WebviewJavaScriptExecuteCallback::OnReceiveValue(std::shared_ptr<NWebMessage> result)
 {
     WVLOG_D("WebviewJavaScriptExecuteCallback::OnReceiveValue start");
@@ -95,17 +116,21 @@ void WebviewJavaScriptExecuteCallback::OnReceiveValue(std::shared_ptr<NWebMessag
 
     work->data = reinterpret_cast<void*>(param);
 
+    // Claim settle ownership before submitting; the destructor skips settle if already claimed.
+    if (delivered_.exchange(true)) {
+        WVLOG_W("WebviewJavaScriptExecuteCallback::OnReceiveValue result already claimed, ignore it.");
+        delete param;
+        delete work;
+        return;
+    }
+
     int ret = uv_queue_work_with_qos_internal(loop, work, [](uv_work_t *work) {}, UvAfterWorkCb, uv_qos_user_initiated,
                                               "WebviewJavaScript_napi");
     if (ret != 0) {
-        if (param != nullptr) {
-            delete param;
-            param = nullptr;
-        }
-        if (work != nullptr) {
-            delete work;
-            work = nullptr;
-        }
+        // Submission failed: release the claim so the destructor can settle.
+        delivered_.store(false);
+        delete param;
+        delete work;
     }
 }
 
