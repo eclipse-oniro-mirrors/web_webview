@@ -36,6 +36,9 @@ namespace {
 
 bool GetRefField(ani_env *env, ani_object obj, const char *name, ani_ref &out)
 {
+    if (env == nullptr || obj == nullptr) {
+        return false;
+    }
     ani_ref val = nullptr;
     if (env->Object_GetFieldByName_Ref(obj, name, &val) != ANI_OK || val == nullptr) {
         return false;
@@ -57,6 +60,9 @@ bool GetRefField(ani_env *env, ani_object obj, const char *name, ani_ref &out)
 // i32 fields (AniTypeInfo<ani_ref> is EtsType::OBJECT only).
 bool GetIntField(ani_env *env, ani_object obj, const char *name, int32_t &out)
 {
+    if (env == nullptr || obj == nullptr) {
+        return false;
+    }
     ani_int value = 0;
     if (env->Object_GetFieldByName_Int(obj, name, &value) != ANI_OK) {
         return false;
@@ -67,6 +73,9 @@ bool GetIntField(ani_env *env, ani_object obj, const char *name, int32_t &out)
 
 bool GetStringField(ani_env *env, ani_object obj, const char *name, std::string &out)
 {
+    if (env == nullptr || obj == nullptr) {
+        return false;
+    }
     ani_ref val = nullptr;
     if (!GetRefField(env, obj, name, val)) {
         return false;
@@ -80,6 +89,9 @@ bool GetStringField(ani_env *env, ani_object obj, const char *name, std::string 
 // std.core.Boolean).
 int32_t GetOptionalBoolField(ani_env *env, ani_object obj, const char *name, bool &out)
 {
+    if (env == nullptr || obj == nullptr) {
+        return 0;
+    }
     ani_boolean value = ANI_FALSE;
     ani_status status = env->Object_GetFieldByName_Boolean(obj, name, &value);
     if (status == ANI_OK) {
@@ -104,6 +116,9 @@ int32_t GetOptionalBoolField(ani_env *env, ani_object obj, const char *name, boo
 
 bool GetEnumField(ani_env *env, ani_object obj, const char *name, int32_t &out)
 {
+    if (env == nullptr || obj == nullptr) {
+        return false;
+    }
     ani_ref val = nullptr;
     if (!GetRefField(env, obj, name, val)) {
         return false;
@@ -118,6 +133,10 @@ bool GetEnumField(ani_env *env, ani_object obj, const char *name, int32_t &out)
 
 bool SetStringProperty(ani_env *env, ani_object obj, const char *name, const std::string &value)
 {
+    if (env == nullptr || obj == nullptr) {
+        WVLOG_E("SetStringProperty nil env or object");
+        return false;
+    }
     ani_string str = nullptr;
     if (env->String_NewUTF8(value.c_str(), value.size(), &str) != ANI_OK || str == nullptr) {
         WVLOG_E("SetStringProperty String_NewUTF8 %{public}s failed", name);
@@ -132,11 +151,17 @@ bool SetStringProperty(ani_env *env, ani_object obj, const char *name, const std
 
 bool GetEnumItemByValue(ani_env *env, const char *enumName, int32_t value, ani_enum_item &item)
 {
+    if (env == nullptr) {
+        return false;
+    }
     return AniParseUtils::GetEnumItemByIndex(env, enumName, value, item);
 }
 
 bool CreateObjectVoid(ani_env *env, const char *className, ani_object &object)
 {
+    if (env == nullptr) {
+        return false;
+    }
     return AniParseUtils::CreateObjectVoid(env, className, object);
 }
 
@@ -261,6 +286,9 @@ void AppendPermissionItem(std::string &out, const PermissionItem &item)
 // items are ignored; the same (origin, incognito, device) is kept once.
 void SerializePermissionList(ani_env *env, ani_object entry, std::string &out)
 {
+    if (env == nullptr || entry == nullptr) {
+        return;
+    }
     ani_ref permListRef = nullptr;
     if (!GetRefField(env, entry, "permissionList", permListRef)) {
         return;
@@ -344,6 +372,9 @@ void AppendSitePolicy(std::string &out, const SitePolicy &site)
 // Serializes "sitePolicies":[...] (no leading comma) from |guard|.
 void SerializeSitePolicies(ani_env *env, ani_object guard, std::string &out)
 {
+    if (env == nullptr || guard == nullptr) {
+        return;
+    }
     ani_ref sitePoliciesRef = nullptr;
     if (!GetRefField(env, guard, "sitePolicies", sitePoliciesRef)) {
         return;
@@ -391,6 +422,9 @@ void SerializeSitePolicies(ani_env *env, ani_object guard, std::string &out)
 // {globalPolicy, sitePolicies}.
 void SerializeGuardConfig(ani_env *env, ani_object entry, std::string &out)
 {
+    if (env == nullptr || entry == nullptr) {
+        return;
+    }
     ani_ref guardRef = nullptr;
     if (!GetRefField(env, entry, "guard", guardRef)) {
         return;
@@ -423,6 +457,9 @@ void SerializeGuardConfig(ani_env *env, ani_object entry, std::string &out)
 // schema; |hardwareType| has already been validated by the caller.
 void SerializeConfigEntry(ani_env *env, ani_object entry, int32_t hardwareType, std::string &out)
 {
+    if (env == nullptr || entry == nullptr) {
+        return;
+    }
     out += "{\"hardwareType\":" + std::to_string(hardwareType);
     SerializePermissionList(env, entry, out);
     SerializeGuardConfig(env, entry, out);
@@ -434,6 +471,10 @@ void SerializeConfigEntry(ani_env *env, ani_object entry, int32_t hardwareType, 
 // entry per hardwareType is kept; invalid / over-limit entries are ignored.
 void SerializeConfigArray(ani_env *env, ani_object array, std::string &config)
 {
+    if (env == nullptr || array == nullptr) {
+        config = "[]";
+        return;
+    }
     ani_int length = 0;
     if (!GetArrayLength(env, static_cast<ani_array>(array), length)) {
         config = "[]";
@@ -530,6 +571,10 @@ void NotifyKernelCancel(WebDevicePermissionRequestAni *request)
 
 ani_ref GetRequestInfo(ani_env *env, ani_object object)
 {
+    if (env == nullptr) {
+        WVLOG_E("getRequestInfo nil env");
+        return nullptr;
+    }
     auto *request = UnwrapRequest(env, object);
     if (request == nullptr) {
         WVLOG_E("getRequestInfo unwrap request failed");
@@ -541,6 +586,10 @@ ani_ref GetRequestInfo(ani_env *env, ani_object object)
 
 ani_string GetRequestId(ani_env *env, ani_object object)
 {
+    if (env == nullptr) {
+        WVLOG_E("getRequestId nil env");
+        return nullptr;
+    }
     auto *request = UnwrapRequest(env, object);
     if (request == nullptr) {
         WVLOG_E("getRequestId unwrap request failed");
@@ -555,6 +604,10 @@ ani_string GetRequestId(ani_env *env, ani_object object)
 
 ani_ref GetDeviceList(ani_env *env, ani_object object)
 {
+    if (env == nullptr) {
+        WVLOG_E("getDeviceList nil env");
+        return nullptr;
+    }
     auto *request = UnwrapRequest(env, object);
     if (request == nullptr) {
         WVLOG_E("getDeviceList unwrap request failed");
@@ -584,6 +637,10 @@ ani_ref GetDeviceList(ani_env *env, ani_object object)
 
 void Select(ani_env *env, ani_object object, ani_object deviceObj)
 {
+    if (env == nullptr) {
+        WVLOG_E("select nil env");
+        return;
+    }
     auto *request = UnwrapRequest(env, object);
     if (request == nullptr) {
         WVLOG_E("select unwrap request failed");
@@ -621,6 +678,10 @@ void Select(ani_env *env, ani_object object, ani_object deviceObj)
 
 void RequestCancel(ani_env *env, ani_object object)
 {
+    if (env == nullptr) {
+        WVLOG_E("cancel nil env");
+        return;
+    }
     auto *request = UnwrapRequest(env, object);
     if (request == nullptr) {
         WVLOG_E("cancel unwrap request failed");
@@ -638,6 +699,10 @@ void RequestCancel(ani_env *env, ani_object object)
 
 void Reply(ani_env *env, ani_object object, ani_object configArray)
 {
+    if (env == nullptr) {
+        WVLOG_E("reply nil env");
+        return;
+    }
     auto *holder = UnwrapQuery(env, object);
     if (holder == nullptr) {
         WVLOG_E("reply unwrap query failed");
@@ -667,6 +732,10 @@ void Reply(ani_env *env, ani_object object, ani_object configArray)
 
 void QueryCancel(ani_env *env, ani_object object)
 {
+    if (env == nullptr) {
+        WVLOG_E("cancel nil env");
+        return;
+    }
     auto *holder = UnwrapQuery(env, object);
     if (holder == nullptr) {
         WVLOG_E("cancel unwrap query failed");

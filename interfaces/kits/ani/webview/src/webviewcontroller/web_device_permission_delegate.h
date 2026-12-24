@@ -128,6 +128,10 @@ private:
     ani_ref on_permission_revoked_callback_ = nullptr;
     ani_ref on_device_list_updated_callback_ = nullptr;
 
+    // Synchronizes self_ accesses: Release() (finalizer thread) drops the
+    // self reference while kernel threads read it in GetSharedPtr().
+    std::mutex selfMutex_;
+
     std::mutex handlerMutex_;
     std::shared_ptr<AppExecFwk::EventHandler> mainHandler_ = nullptr;
 

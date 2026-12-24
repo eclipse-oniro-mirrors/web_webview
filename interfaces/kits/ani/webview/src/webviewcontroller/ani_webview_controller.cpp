@@ -1777,6 +1777,10 @@ namespace {
 // Reads the hardwareType enum value and validates the range (401 on error).
 bool ParseDevicePermissionHardwareType(ani_env *env, ani_enum_item hwType, int32_t &out)
 {
+    if (env == nullptr) {
+        WVLOG_E("ParseDevicePermissionHardwareType nil env");
+        return false;
+    }
     if (hwType == nullptr) {
         AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "hardwareType", "WebHardwareType"));
@@ -1803,6 +1807,10 @@ bool ParseDevicePermissionHardwareType(ani_env *env, ani_enum_item hwType, int32
 // Parses an optional boxed-boolean argument (ani_object / undefined).
 bool ParseDevicePermissionIncognito(ani_env *env, ani_object obj, bool &isIncognito)
 {
+    if (env == nullptr) {
+        WVLOG_E("ParseDevicePermissionIncognito nil env");
+        return false;
+    }
     isIncognito = false;
     if (obj == nullptr) {
         return true;
@@ -1829,6 +1837,10 @@ bool ParseDevicePermissionIncognito(ani_env *env, ani_object obj, bool &isIncogn
 // length exceeds the 512-character limit).
 bool ParseDevicePermissionOrigin(ani_env *env, ani_string origin, std::string &out)
 {
+    if (env == nullptr) {
+        WVLOG_E("ParseDevicePermissionOrigin nil env");
+        return false;
+    }
     if (origin == nullptr) {
         AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "origin", "string"));
@@ -1858,6 +1870,10 @@ bool IsSupportedDevicePermissionHardwareType(int32_t hardwareType)
 // Reads and validates the guard policy enum value (401 on error).
 bool ParseDevicePermissionPolicy(ani_env *env, ani_enum_item policy, int32_t &policyValue)
 {
+    if (env == nullptr) {
+        WVLOG_E("ParseDevicePermissionPolicy nil env");
+        return false;
+    }
     if (policy == nullptr) {
         AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "policy", "WebDeviceGuardPolicy"));
@@ -1880,6 +1896,10 @@ bool ParseDevicePermissionPolicy(ani_env *env, ani_enum_item policy, int32_t &po
 // the global policy.
 bool ParseDevicePermissionOptionalOrigin(ani_env *env, ani_object originObj, std::string &origin)
 {
+    if (env == nullptr) {
+        WVLOG_E("ParseDevicePermissionOptionalOrigin nil env");
+        return false;
+    }
     if (originObj == nullptr) {
         return true;
     }
@@ -1910,6 +1930,14 @@ bool ParseDevicePermissionDeviceFields(ani_env *env, ani_object deviceObj, WebDe
 // wrapper always sets it; missing/undefined → 401).
 bool ParseDevicePermissionArgsDevice(ani_env *env, ani_object argsObj, WebDeviceIdentifierAni &device)
 {
+    if (env == nullptr || argsObj == nullptr) {
+        WVLOG_E("ParseDevicePermissionArgsDevice nil env or args");
+        if (env != nullptr) {
+            AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+                "BusinessError: 401. Parameter error. 'device' must be a valid WebDeviceIdentifier.");
+        }
+        return false;
+    }
     ani_ref deviceRef = nullptr;
     if (env->Object_GetFieldByName_Ref(argsObj, "device", &deviceRef) != ANI_OK ||
         deviceRef == nullptr) {
@@ -1930,6 +1958,11 @@ bool ParseDevicePermissionArgsDevice(ani_env *env, ani_object argsObj, WebDevice
 // which selects the global policy). 401 on type error, 17100011 over-long.
 bool ParseDevicePermissionArgsOrigin(ani_env *env, ani_object argsObj, std::string &origin)
 {
+    if (env == nullptr || argsObj == nullptr) {
+        WVLOG_E("ParseDevicePermissionArgsOrigin nil env or args");
+        origin = "";
+        return true;
+    }
     origin = "";
     ani_ref val = nullptr;
     if (env->Object_GetFieldByName_Ref(argsObj, "origin", &val) != ANI_OK || val == nullptr) {
@@ -1956,6 +1989,11 @@ bool ParseDevicePermissionArgsOrigin(ani_env *env, ani_object argsObj, std::stri
 // (optional fields are ref-typed and hold a boxed Boolean or undefined).
 bool ParseDevicePermissionArgsIncognito(ani_env *env, ani_object argsObj, bool &isIncognito)
 {
+    if (env == nullptr || argsObj == nullptr) {
+        WVLOG_E("ParseDevicePermissionArgsIncognito nil env or args");
+        isIncognito = false;
+        return true;
+    }
     isIncognito = false;
     ani_ref val = nullptr;
     if (env->Object_GetFieldByName_Ref(argsObj, "incognito", &val) != ANI_OK || val == nullptr) {
@@ -1968,6 +2006,10 @@ bool ParseDevicePermissionArgsIncognito(ani_env *env, ani_object argsObj, bool &
 // Object_GetFieldByName_Ref fails with ANI_INVALID_TYPE on i32 fields.
 bool ParseDevicePermissionDeviceFields(ani_env *env, ani_object deviceObj, WebDeviceIdentifierAni &device)
 {
+    if (env == nullptr || deviceObj == nullptr) {
+        WVLOG_E("ParseDevicePermissionDeviceFields nil env or device");
+        return false;
+    }
     ani_int vendorId = 0;
     if (env->Object_GetFieldByName_Int(deviceObj, "vendorId", &vendorId) != ANI_OK) {
         AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,

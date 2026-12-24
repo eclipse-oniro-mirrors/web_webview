@@ -52,7 +52,10 @@ WebDevicePermissionDelegateAni *WebDevicePermissionDelegateAni::Create(ani_env *
     raw->vm_ = vm;
     std::shared_ptr<WebDevicePermissionDelegateAni> sp(
         raw, [](WebDevicePermissionDelegateAni *delegate) { delete delegate; });
-    raw->self_ = sp;
+    {
+        std::lock_guard<std::mutex> lock(raw->selfMutex_);
+        raw->self_ = sp;
+    }
     return raw;
 }
 
@@ -61,9 +64,14 @@ void WebDevicePermissionDelegateAni::Release(WebDevicePermissionDelegateAni *del
     if (delegate == nullptr) {
         return;
     }
-    // If this was the last reference, the object is destroyed inside
-    // reset(); do not touch |delegate| afterwards.
-    delegate->self_.reset();
+    std::shared_ptr<WebDevicePermissionDelegateAni> self;
+    {
+        std::lock_guard<std::mutex> lock(delegate->selfMutex_);
+        self = delegate->self_;
+        delegate->self_ = nullptr;
+    }
+    // If this was the last reference, the delegate is destroyed when 'self'
+    // goes out of scope — outside selfMutex_ (the dtor takes other locks).
 }
 
 WebDevicePermissionDelegateAni::WebDevicePermissionDelegateAni(ani_env *env) : vm_(nullptr)
@@ -114,12 +122,17 @@ WebDevicePermissionDelegateAni::~WebDevicePermissionDelegateAni()
 
 std::shared_ptr<WebDevicePermissionDelegateAni> WebDevicePermissionDelegateAni::GetSharedPtr()
 {
-    if (self_ != nullptr) {
-        return self_;
+    {
+        // self_ is written by Release() on the finalizer thread; take the
+        // copy under the lock. shared_from_this() would throw when no live
+        // reference exists (the module is built with -fno-exceptions); the
+        // weak pointer yields an empty shared_ptr instead, which callers
+        // handle as a fallback.
+        std::lock_guard<std::mutex> lock(selfMutex_);
+        if (self_ != nullptr) {
+            return self_;
+        }
     }
-    // shared_from_this() would throw when no live reference exists (the
-    // module is built with -fno-exceptions); the weak pointer yields an
-    // empty shared_ptr instead, which callers handle as a fallback.
     return weak_from_this().lock();
 }
 
@@ -161,6 +174,10 @@ void WebDevicePermissionDelegateAni::PutOnDeviceListUpdated(ani_env *env, ani_fn
 
 void WebDevicePermissionDelegateAni::ReplaceCallbackRef(ani_env *env, ani_fn_object callback, ani_ref &ref)
 {
+    if (env == nullptr) {
+        WVLOG_E("ReplaceCallbackRef nil env");
+        return;
+    }
     std::lock_guard<std::mutex> lock(refsMutex_);
     if (ref != nullptr) {
         env->GlobalReference_Delete(ref);
@@ -472,8 +489,17 @@ void AniWebDevicePermissionManager::AddDelegateForWeb(
         return;
     }
     WVLOG_I("AddDelegateForWeb nwebId=%{public}d", nwebId);
+    std::shared_ptr<WebDevicePermissionDelegateAni> replaced;
     {
         std::lock_guard<std::mutex> lock(g_aniDevicePermissionDelegateMutex);
+        auto it = g_aniDevicePermissionDelegateMap.find(nwebId);
+        if (it != g_aniDevicePermissionDelegateMap.end()) {
+            // Keep a reference to the replaced delegate so it is destroyed
+            // after the lock is released: its destructor locks the map, and
+            // destroying it inside insert_or_assign would re-enter the
+            // non-recursive mutex on the same thread (deadlock).
+            replaced = it->second;
+        }
         g_aniDevicePermissionDelegateMap.insert_or_assign(nwebId, delegate);
     }
     auto nweb = NWebHelper::Instance().GetNWeb(nwebId);
