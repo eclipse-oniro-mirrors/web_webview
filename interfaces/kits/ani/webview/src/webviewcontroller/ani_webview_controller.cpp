@@ -131,6 +131,8 @@ constexpr int32_t BLANKLESS_ERR_INVALID_ARGS = 2;
 constexpr int32_t BLANKLESS_ERR_NOT_INITED = 3;
 constexpr int32_t BLANKLESS_ERR_DURATION_OUT_OF_RANGE = 6;
 constexpr int32_t BLANKLESS_ERR_EXPIRATION_TIME_OUT_OF_RANGE = 7;
+constexpr char BLANKLESS_DEVICE_ERROR_MSG[] =
+    "Capability not supported because blankless loading is available only on mobile devices.";
 constexpr uint32_t MAX_KEYS_COUNT = 100;
 constexpr size_t MAX_KEY_LENGTH = 2048;
 constexpr int32_t MAX_BLANKLESS_DURATION_TIME = 2000;
@@ -7230,8 +7232,8 @@ ani_object GetBlanklessInfoWithKey(ani_env* env, ani_object object, ani_object k
     }
     ProductDeviceType deviceType = SystemPropertiesAdapterImpl::GetInstance().GetProductDeviceType();
     if (deviceType != ProductDeviceType::DEVICE_TYPE_MOBILE) {
-        WVLOG_E("GetBlanklessInfoWithKey capability not supported.");
-        AniBusinessError::ThrowErrorByErrCode(env, CAPABILITY_NOT_SUPPORTED_ERROR);
+        WVLOG_E("GetBlanklessInfoWithKey: %{public}s", BLANKLESS_DEVICE_ERROR_MSG);
+        AniBusinessError::ThrowError(env, CAPABILITY_NOT_SUPPORTED_ERROR, BLANKLESS_DEVICE_ERROR_MSG);
         return nullptr;
     }
     auto* controller = reinterpret_cast<WebviewController *>(AniParseUtils::Unwrap(env, object));
@@ -7265,8 +7267,8 @@ ani_enum_item SetBlanklessLoadingWithKey(ani_env* env, ani_object object, ani_ob
     }
     ProductDeviceType deviceType = SystemPropertiesAdapterImpl::GetInstance().GetProductDeviceType();
     if (deviceType != ProductDeviceType::DEVICE_TYPE_MOBILE) {
-        WVLOG_E("SetBlanklessLoadingWithKey capability not supported.");
-        AniBusinessError::ThrowErrorByErrCode(env, CAPABILITY_NOT_SUPPORTED_ERROR);
+        WVLOG_E("SetBlanklessLoadingWithKey: %{public}s", BLANKLESS_DEVICE_ERROR_MSG);
+        AniBusinessError::ThrowError(env, CAPABILITY_NOT_SUPPORTED_ERROR, BLANKLESS_DEVICE_ERROR_MSG);
         return nullptr;
     }
     auto* controller = reinterpret_cast<WebviewController *>(AniParseUtils::Unwrap(env, object));
@@ -7346,8 +7348,8 @@ ani_enum_item SetBlanklessLoadingWithParams(ani_env* env, ani_object object, ani
     }
     ProductDeviceType deviceType = SystemPropertiesAdapterImpl::GetInstance().GetProductDeviceType();
     if (deviceType != ProductDeviceType::DEVICE_TYPE_MOBILE) {
-        WVLOG_E("SetBlanklessLoadingWithParams capability not supported.");
-        AniBusinessError::ThrowErrorByErrCode(env, CAPABILITY_NOT_SUPPORTED_ERROR);
+        WVLOG_E("SetBlanklessLoadingWithParams: %{public}s", BLANKLESS_DEVICE_ERROR_MSG);
+        AniBusinessError::ThrowError(env, CAPABILITY_NOT_SUPPORTED_ERROR, BLANKLESS_DEVICE_ERROR_MSG);
         return nullptr;
     }
     auto* controller = reinterpret_cast<WebviewController *>(AniParseUtils::Unwrap(env, object));
@@ -7390,8 +7392,8 @@ static ani_int SetBlanklessLoadingCacheCapacity(ani_env* env, ani_object object,
     }
     ProductDeviceType deviceType = SystemPropertiesAdapterImpl::GetInstance().GetProductDeviceType();
     if (deviceType != ProductDeviceType::DEVICE_TYPE_MOBILE) {
-        WVLOG_E("SetBlanklessLoadingCacheCapacity capability not supported.");
-        AniBusinessError::ThrowErrorByErrCode(env, CAPABILITY_NOT_SUPPORTED_ERROR);
+        WVLOG_E("SetBlanklessLoadingCacheCapacity: %{public}s", BLANKLESS_DEVICE_ERROR_MSG);
+        AniBusinessError::ThrowError(env, CAPABILITY_NOT_SUPPORTED_ERROR, BLANKLESS_DEVICE_ERROR_MSG);
         return static_cast<ani_int>(0);
     }
 
@@ -7415,8 +7417,8 @@ static void ClearBlanklessLoadingCache(ani_env* env, ani_object object, ani_obje
     }
     ProductDeviceType deviceType = SystemPropertiesAdapterImpl::GetInstance().GetProductDeviceType();
     if (deviceType != ProductDeviceType::DEVICE_TYPE_MOBILE) {
-        WVLOG_E("ClearBlanklessLoadingCache capability not supported.");
-        AniBusinessError::ThrowErrorByErrCode(env, CAPABILITY_NOT_SUPPORTED_ERROR);
+        WVLOG_E("ClearBlanklessLoadingCache: %{public}s", BLANKLESS_DEVICE_ERROR_MSG);
+        AniBusinessError::ThrowError(env, CAPABILITY_NOT_SUPPORTED_ERROR, BLANKLESS_DEVICE_ERROR_MSG);
         return;
     }
 
