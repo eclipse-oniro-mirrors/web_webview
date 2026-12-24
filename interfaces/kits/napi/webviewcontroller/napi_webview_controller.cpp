@@ -7665,8 +7665,9 @@ napi_value NapiWebviewController::InjectOfflineResources(napi_env env, napi_call
     napi_value argv[INTEGER_ONE] = {0};
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_ONE) {
-        WVLOG_E("BusinessError: 401. Args count of 'InjectOfflineResource' must be 1.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        WVLOG_E("errorCode 401, errorMessage: Parameter error. Args count of 'InjectOfflineResource' must be 1.");
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            "Parameter error. Args count of 'InjectOfflineResource' must be 1.");
         return result;
     }
 
@@ -7674,8 +7675,9 @@ napi_value NapiWebviewController::InjectOfflineResources(napi_env env, napi_call
     bool isArray = false;
     napi_is_array(env, resourcesList, &isArray);
     if (!isArray) {
-        WVLOG_E("BusinessError: 401. The type of 'resourceMaps' must be Array");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        WVLOG_E("errorCode 401, errorMessage: Parameter error. The type of 'resourceMaps' must be Array");
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            "Parameter error. The type of 'resourceMaps' must be Array");
         return result;
     }
 
@@ -7691,9 +7693,10 @@ void NapiWebviewController::AddResourcesToMemoryCache(napi_env env,
     napi_get_array_length(env, resourcesList, &resourcesCount);
 
     if (resourcesCount > MAX_RESOURCES_COUNT || resourcesCount == 0) {
-        WVLOG_E("BusinessError: 401. The size of 'resourceMaps' must less than %{public}zu and not 0",
-            MAX_RESOURCES_COUNT);
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        std::string errMsg = NWebError::FormatString(
+            "Parameter error. The size of 'resourceMaps' must less than %zu and not 0", MAX_RESOURCES_COUNT);
+        WVLOG_E("errorCode 401, errorMessage: %{public}s", errMsg.c_str());
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return;
     }
 
@@ -7712,8 +7715,10 @@ void NapiWebviewController::AddResourcesToMemoryCache(napi_env env,
             (napi_get_named_property(env, obj, "resource", &resourceObj) != napi_ok) ||
             (napi_get_named_property(env, obj, "responseHeaders", &headersObj) != napi_ok) ||
             (napi_get_named_property(env, obj, "type", &typeObj) != napi_ok)) {
-            WVLOG_E("InjectOfflineResources: parse params from resource map failed.");
-            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+            WVLOG_E("errorCode 401, errorMessage: Parameter error. "
+                "InjectOfflineResources: parse params from resource map failed.");
+            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+                "Parameter error. InjectOfflineResources: parse params from resource map failed.");
             continue;
         }
 
@@ -7739,12 +7744,16 @@ void NapiWebviewController::AddResourceItemToMemoryCache(napi_env env,
     std::vector<std::string> urlList;
     ParseURLResult result = webviewController->ParseURLList(env, resourceValue.urlList, urlList);
     if (result != ParseURLResult::OK) {
-        auto errCode = result == ParseURLResult::FAILED ? PARAM_CHECK_ERROR : INVALID_URL;
-        if (errCode == PARAM_CHECK_ERROR) {
-            WVLOG_E("BusinessError: 401. The type of 'urlList' must be Array of string.");
+        if (result == ParseURLResult::FAILED) {
+            WVLOG_E("errorCode 401, errorMessage: Parameter error. The type of 'urlList' must be Array of string.");
+            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+                "Parameter error. The type of 'urlList' must be Array of string.");
+        } else {
+            WVLOG_E("errorCode 401, errorMessage: Parameter error. "
+                "URL error. The webpage corresponding to the URL is invalid, or the URL length exceeds 2*1024*1024.");
+            BusinessError::ThrowErrorByErrcode(env, INVALID_URL, "Parameter error. "
+                "URL error. The webpage corresponding to the URL is invalid, or the URL length exceeds 2*1024*1024.");
         }
-        BusinessError::ThrowErrorByErrcode(env, errCode,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::URL_INVALID_OR_TOO_LONG));
         return;
     }
     if (urlList.empty()) {
@@ -7754,23 +7763,29 @@ void NapiWebviewController::AddResourceItemToMemoryCache(napi_env env,
 
     std::vector<uint8_t> resource = webviewController->ParseUint8Array(env, resourceValue.resource);
     if (resource.empty() || resource.size() > MAX_RESOURCE_SIZE) {
-        WVLOG_E("BusinessError: 401. The type of 'resource' must be Uint8Array. "
-            "'resource' size must less than %{public}zu and must not be empty.", MAX_RESOURCE_SIZE);
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        std::string errMsg = NWebError::FormatString(
+            "Parameter error. The type of 'resource' must be Uint8Array. "
+            "'resource' size must less than %zu and must not be empty.", MAX_RESOURCE_SIZE);
+        WVLOG_E("errorCode 401, errorMessage: %{public}s", errMsg.c_str());
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return;
     }
 
     std::map<std::string, std::string> responseHeaders;
     if (!webviewController->ParseResponseHeaders(env, resourceValue.responseHeaders, responseHeaders)) {
-        WVLOG_E("BusinessError: 401. The type of 'responseHeaders' must be Array of 'WebHeader'.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        WVLOG_E("errorCode 401, errorMessage: Parameter error. "
+            "The type of 'responseHeaders' must be Array of 'WebHeader'.");
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            "Parameter error. The type of 'responseHeaders' must be Array of 'WebHeader'.");
         return;
     }
 
     uint32_t type = 0;
     if (!NapiParseUtils::ParseUint32(env, resourceValue.type, type)) {
-        WVLOG_E("BusinessError: 401. The type of 'type' must be one kind of 'OfflineResourceType'.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        WVLOG_E("errorCode 401, errorMessage: Parameter error. "
+            "The type of 'type' must be one kind of 'OfflineResourceType'.");
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            "Parameter error. The type of 'type' must be one kind of 'OfflineResourceType'.");
         return;
     }
 
