@@ -74,8 +74,13 @@ WebviewJavaScriptExecuteCallback::~WebviewJavaScriptExecuteCallback()
         return;
     }
     // Otherwise (dropped by engine on destroy) settle here to avoid hang/leak.
-    NApiScope scope(env_);
     if (deferred_ != nullptr) {
+        // A local handle scope releases the created error value; harmless if an outer scope exists.
+        NApiScope scope(env_);
+        if (!scope.IsVaild()) {
+            WVLOG_E("WebviewJavaScriptExecuteCallback destructor: open handle scope failed.");
+            return;
+        }
         napi_value error = BusinessError::CreateError(env_, NWebError::INIT_ERROR);
         napi_reject_deferred(env_, deferred_, error);
     } else if (callbackRef_ != nullptr) {
