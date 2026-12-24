@@ -25,12 +25,6 @@ AUDIO_PLAY_ERROR:
   ERROR_CODE: {type: STRING, desc: audio play error code}
   ERROR_DESC: {type: STRING, desc: audio play error description}
 
-CAMERA_CAPTURE_ERROR:
-  __BASE: {type: FAULT, level: MINOR, tag: fault, desc: camera capture error, preserve: true}
-  BUNDLE_NAME: {type: STRING, desc: bundle name}
-  DEVICE_ID: {type: INT32, desc: device ID of camera capture}
-  ERROR_DESC: {type: STRING, desc: camera capture error description}
-
 DRAG_DROP:
   __BASE: {type: BEHAVIOR, level: MINOR, tag: UserBehavior, desc: drag drop, preserve: true}
   BUNDLE_NAME: {type: STRING, desc: bundle name}
