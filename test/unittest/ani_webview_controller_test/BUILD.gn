@@ -52,6 +52,9 @@ ohos_unittest("ani_webview_controller_test") {
     "ani_webview_controller_unittest.cpp",
     "$webview_path/interfaces/kits/ani/webview/src/webviewcontroller/ani_webview_ai_page_command_callback.cpp",
     "$webview_path/interfaces/kits/ani/webview/src/webviewcontroller/ani_navigation_throttle.cpp",
+    "$webview_path/interfaces/kits/ani/webview/src/webviewcontroller/ani_web_device_permission_delegate.cpp",
+    "$webview_path/interfaces/kits/ani/webview/src/webviewcontroller/ani_web_device_permission_request.cpp",
+    "$webview_path/interfaces/kits/ani/webview/src/webviewcontroller/web_device_permission_delegate.cpp",
     "$webview_path/interfaces/kits/ani/webview/src/common/ani_web_net_error_list.cpp",
   ]
 

@@ -37,6 +37,9 @@
 #include "ani_navigation_throttle.h"
 #include "ani_class_name.h"
 #include "nweb_init_params.h"
+#include "web_device_permission_delegate.h"
+#include "ani_web_device_permission_delegate.h"
+#include "ani_web_device_permission_request.h"
 
 #include <cstdlib>
 #include <ctime>
@@ -610,6 +613,33 @@ static void Clean(ani_env *env, ani_object object)
         delete reinterpret_cast<WebSchemeHandlerResponse *>(ptr);
     } else if (clsName == "WebDownloadDelegate") {
         delete reinterpret_cast<WebDownloadDelegate *>(ptr);
+    } else if (clsName == "WebDevicePermissionDelegate") {
+        // Drops the self reference held for the ani wrapper; the object is
+        // destroyed when the kernel/manager also release their references.
+        WebDevicePermissionDelegateAni::Release(reinterpret_cast<WebDevicePermissionDelegateAni *>(ptr));
+    } else if (clsName == "WebDevicePermissionRequest") {
+        auto *request = reinterpret_cast<WebDevicePermissionRequestAni *>(ptr);
+        if (request) {
+            // Unanswered request behaves like cancel() so the kernel
+            // request is not left dangling.
+            if (!request->answered && request->callback) {
+                WVLOG_W("WebDevicePermissionRequest collected without select/cancel, "
+                        "requestId=%{public}s, cancelling kernel request",
+                        request->requestId.c_str());
+                request->callback->OnCancel();
+            }
+            delete request;
+        }
+    } else if (clsName == "WebDevicePermissionQuery") {
+        auto *holder = reinterpret_cast<WebDevicePermissionQueryHolderAni *>(ptr);
+        if (holder) {
+            // Unanswered query behaves like cancel(): keep current config.
+            if (!holder->replied && holder->callback) {
+                WVLOG_W("WebDevicePermissionQuery collected without reply, keeping current config");
+                holder->callback->OnReply("null");
+            }
+            delete holder;
+        }
     } else if (clsName == "WebMessageExt") {
         delete reinterpret_cast<WebMessageExt *>(ptr);
     } else if (clsName == "WebDownloadItem") {
@@ -1739,6 +1769,482 @@ static void SetDownloadDelegate(ani_env *env, ani_object object, ani_object aniD
     }
     int32_t nwebId = controller->GetWebId();
     WebDownloadManager::AddDownloadDelegateForWeb(nwebId, delegate);
+}
+
+namespace {
+// ---- device permission argument helpers ----
+
+// Reads the hardwareType enum value and validates the range (401 on error).
+bool ParseDevicePermissionHardwareType(ani_env *env, ani_enum_item hwType, int32_t &out)
+{
+    if (hwType == nullptr) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "hardwareType", "WebHardwareType"));
+        return false;
+    }
+    ani_boolean isUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(hwType, &isUndefined) == ANI_OK && isUndefined) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "hardwareType", "WebHardwareType"));
+        return false;
+    }
+    ani_int value = 0;
+    if (env->EnumItem_GetValue_Int(hwType, &value) != ANI_OK || value < 0 ||
+        value > DEVICE_PERM_MAX_HARDWARE_TYPE) {
+        WVLOG_E("ParseDevicePermissionHardwareType invalid hardwareType=%{public}d", value);
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            "BusinessError: 401. Parameter error. 'hardwareType' must be a valid WebHardwareType.");
+        return false;
+    }
+    out = value;
+    return true;
+}
+
+// Parses an optional boxed-boolean argument (ani_object / undefined).
+bool ParseDevicePermissionIncognito(ani_env *env, ani_object obj, bool &isIncognito)
+{
+    isIncognito = false;
+    if (obj == nullptr) {
+        return true;
+    }
+    ani_boolean isUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(obj, &isUndefined) == ANI_OK && isUndefined) {
+        return true;
+    }
+    ani_boolean isNull = ANI_TRUE;
+    if (env->Reference_IsNull(obj, &isNull) == ANI_OK && isNull) {
+        return true;
+    }
+    ani_boolean value = ANI_FALSE;
+    if (env->Object_CallMethodByName_Boolean(obj, "toBoolean", nullptr, &value) != ANI_OK) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "isIncognito", "boolean"));
+        return false;
+    }
+    isIncognito = (value == ANI_TRUE);
+    return true;
+}
+
+// Parses a required string origin (401 on type error, 17100011 when the
+// length exceeds the 512-character limit).
+bool ParseDevicePermissionOrigin(ani_env *env, ani_string origin, std::string &out)
+{
+    if (origin == nullptr) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "origin", "string"));
+        return false;
+    }
+    if (!AniParseUtils::ParseString(env, origin, out)) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "origin", "string"));
+        return false;
+    }
+    if (out.length() > DEVICE_PERM_MAX_ORIGIN_LENGTH) {
+        WVLOG_E("ParseDevicePermissionOrigin overlong origin, len=%{public}zu", out.length());
+        AniBusinessError::ThrowErrorByErrCode(env, NWebError::INVALID_ORIGIN);
+        return false;
+    }
+    return true;
+}
+
+// 801 capability gate for the device-permission APIs (USB only). The
+// cross-boundary probe sits at the vtable tail and dispatches past an older
+// glue library's vtable, so the check is done locally.
+bool IsSupportedDevicePermissionHardwareType(int32_t hardwareType)
+{
+    return hardwareType == static_cast<int32_t>(NWebDevicePermissionHardwareType::USB);
+}
+
+// Reads and validates the guard policy enum value (401 on error).
+bool ParseDevicePermissionPolicy(ani_env *env, ani_enum_item policy, int32_t &policyValue)
+{
+    if (policy == nullptr) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "policy", "WebDeviceGuardPolicy"));
+        return false;
+    }
+    ani_int value = 0;
+    if (env->EnumItem_GetValue_Int(policy, &value) != ANI_OK || value < 0 ||
+        value > DEVICE_PERM_MAX_GUARD_POLICY) {
+        WVLOG_E("ParseDevicePermissionPolicy invalid policy=%{public}d", value);
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            "BusinessError: 401. Parameter error. 'policy' must be a valid WebDeviceGuardPolicy.");
+        return false;
+    }
+    policyValue = value;
+    return true;
+}
+
+// Parses the optional origin argument of the guard policy APIs (401 on type
+// error, 17100011 when over-long). An absent (null/undefined) origin means
+// the global policy.
+bool ParseDevicePermissionOptionalOrigin(ani_env *env, ani_object originObj, std::string &origin)
+{
+    if (originObj == nullptr) {
+        return true;
+    }
+    ani_boolean isUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(originObj, &isUndefined) != ANI_OK || isUndefined) {
+        return true;
+    }
+    if (!AniParseUtils::ParseString(env, originObj, origin)) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "origin", "string"));
+        return false;
+    }
+    if (origin.length() > DEVICE_PERM_MAX_ORIGIN_LENGTH) {
+        WVLOG_E("ParseDevicePermissionOptionalOrigin overlong origin, len=%{public}zu", origin.length());
+        AniBusinessError::ThrowErrorByErrCode(env, NWebError::INVALID_ORIGIN);
+        return false;
+    }
+    return true;
+}
+
+// Reads and validates vendorId, productId, deviceKey and the optional
+// deviceName from a WebDeviceIdentifier object (throws 401 on error).
+// Parses the int-declared vendorId/productId/deviceKey fields of a
+// WebDeviceIdentifier object (throws 401 on error).
+bool ParseDevicePermissionDeviceFields(ani_env *env, ani_object deviceObj, WebDeviceIdentifierAni &device);
+
+// Reads and validates the device field of WebDevicePermissionArgs (the ets
+// wrapper always sets it; missing/undefined → 401).
+bool ParseDevicePermissionArgsDevice(ani_env *env, ani_object argsObj, WebDeviceIdentifierAni &device)
+{
+    ani_ref deviceRef = nullptr;
+    if (env->Object_GetFieldByName_Ref(argsObj, "device", &deviceRef) != ANI_OK ||
+        deviceRef == nullptr) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            "BusinessError: 401. Parameter error. 'device' must be a valid WebDeviceIdentifier.");
+        return false;
+    }
+    ani_boolean isUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(deviceRef, &isUndefined) != ANI_OK || isUndefined) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            "BusinessError: 401. Parameter error. 'device' must be a valid WebDeviceIdentifier.");
+        return false;
+    }
+    return ParseDevicePermissionDeviceFields(env, static_cast<ani_object>(deviceRef), device);
+}
+
+// Reads the optional origin field of WebDevicePermissionArgs (absent → ""
+// which selects the global policy). 401 on type error, 17100011 over-long.
+bool ParseDevicePermissionArgsOrigin(ani_env *env, ani_object argsObj, std::string &origin)
+{
+    origin = "";
+    ani_ref val = nullptr;
+    if (env->Object_GetFieldByName_Ref(argsObj, "origin", &val) != ANI_OK || val == nullptr) {
+        return true;
+    }
+    ani_boolean isUndefined = ANI_TRUE;
+    if (env->Reference_IsUndefined(val, &isUndefined) == ANI_OK && isUndefined) {
+        return true;
+    }
+    if (!AniParseUtils::ParseString(env, val, origin)) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "origin", "string"));
+        return false;
+    }
+    if (origin.length() > DEVICE_PERM_MAX_ORIGIN_LENGTH) {
+        WVLOG_E("ParseDevicePermissionArgsOrigin overlong origin, len=%{public}zu", origin.length());
+        AniBusinessError::ThrowErrorByErrCode(env, NWebError::INVALID_ORIGIN);
+        return false;
+    }
+    return true;
+}
+
+// Reads the optional incognito field of WebDevicePermissionArgs
+// (optional fields are ref-typed and hold a boxed Boolean or undefined).
+bool ParseDevicePermissionArgsIncognito(ani_env *env, ani_object argsObj, bool &isIncognito)
+{
+    isIncognito = false;
+    ani_ref val = nullptr;
+    if (env->Object_GetFieldByName_Ref(argsObj, "incognito", &val) != ANI_OK || val == nullptr) {
+        return true;
+    }
+    return ParseDevicePermissionIncognito(env, static_cast<ani_object>(val), isIncognito);
+}
+
+// int-declared primitive fields must be read with the typed getter:
+// Object_GetFieldByName_Ref fails with ANI_INVALID_TYPE on i32 fields.
+bool ParseDevicePermissionDeviceFields(ani_env *env, ani_object deviceObj, WebDeviceIdentifierAni &device)
+{
+    ani_int vendorId = 0;
+    if (env->Object_GetFieldByName_Int(deviceObj, "vendorId", &vendorId) != ANI_OK) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "device.vendorId", "number"));
+        return false;
+    }
+    device.vendorId = vendorId;
+    ani_int productId = 0;
+    if (env->Object_GetFieldByName_Int(deviceObj, "productId", &productId) != ANI_OK) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "device.productId", "number"));
+        return false;
+    }
+    device.productId = productId;
+    ani_ref deviceKeyRef = nullptr;
+    if (env->Object_GetFieldByName_Ref(deviceObj, "deviceKey", &deviceKeyRef) != ANI_OK ||
+        deviceKeyRef == nullptr || !AniParseUtils::ParseString(env, deviceKeyRef, device.deviceKey)) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "device.deviceKey", "string"));
+        return false;
+    }
+    ani_ref deviceNameRef = nullptr;
+    if (env->Object_GetFieldByName_Ref(deviceObj, "deviceName", &deviceNameRef) == ANI_OK &&
+        deviceNameRef != nullptr) {
+        AniParseUtils::ParseString(env, deviceNameRef, device.deviceName);
+    }
+    if (device.vendorId < 0 || device.vendorId > DEVICE_PERM_MAX_DEVICE_ID ||
+        device.productId < 0 || device.productId > DEVICE_PERM_MAX_DEVICE_ID) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            "BusinessError: 401. Parameter error. 'device.vendorId/productId' must be in [0,65535].");
+        return false;
+    }
+    if (device.deviceKey.length() > DEVICE_PERM_MAX_DEVICE_KEY_LENGTH) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            "BusinessError: 401. Parameter error. 'device.deviceKey' length must be <= 256.");
+        return false;
+    }
+    return true;
+}
+} // namespace
+
+static void SetDevicePermissionDelegate(ani_env *env, ani_object object, ani_object aniDelegate)
+{
+    WVLOG_D("[WebviewCotr] SetDevicePermissionDelegate");
+    if (!env) {
+        WVLOG_E("env is nullptr");
+        return;
+    }
+    if (aniDelegate == nullptr) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "delegate",
+                                    "WebDevicePermissionDelegate"));
+        return;
+    }
+    auto *controller = reinterpret_cast<WebviewController *>(AniParseUtils::Unwrap(env, object));
+    if (!controller || !controller->IsInit()) {
+        AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
+        return;
+    }
+    NWebHelper::Instance().LoadNWebSDK();
+    WebDevicePermissionDelegateAni *delegate = reinterpret_cast<WebDevicePermissionDelegateAni *>(
+        AniParseUtils::Unwrap(env, aniDelegate));
+    if (!delegate) {
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "delegate",
+                                    "WebDevicePermissionDelegate"));
+        return;
+    }
+    int32_t nwebId = controller->GetWebId();
+    AniWebDevicePermissionManager::AddDelegateForWeb(nwebId, delegate->GetSharedPtr());
+}
+
+// Arguments of the revokeDevicePermissions overloads, grouped to keep the
+// shared implementation within the parameter-count limit.
+struct DeviceRevokeArgs {
+    int32_t hardwareType = 0;
+    std::string origin;
+    bool hasOrigin = false;
+    WebDeviceIdentifierAni device;
+    bool hasDevice = false;
+    bool isIncognito = false;
+};
+
+// Shared body of the three revokeDevicePermissions overloads.
+static void RevokeDevicePermissionsImpl(ani_env *env, ani_object object, const DeviceRevokeArgs &args)
+{
+    auto *controller = reinterpret_cast<WebviewController *>(AniParseUtils::Unwrap(env, object));
+    if (!controller || !controller->IsInit()) {
+        AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
+        return;
+    }
+    int32_t nwebId = controller->GetWebId();
+    WVLOG_I("RevokeDevicePermissions nwebId=%{public}d hwType=%{public}d hasOrigin=%{public}d "
+            "hasDevice=%{public}d isIncognito=%{public}d",
+            nwebId, args.hardwareType, static_cast<int32_t>(args.hasOrigin),
+            static_cast<int32_t>(args.hasDevice), static_cast<int32_t>(args.isIncognito));
+    auto nweb_ptr = NWebHelper::Instance().GetNWeb(nwebId);
+    if (!nweb_ptr) {
+        WVLOG_E("RevokeDevicePermissions GetNWeb failed for nwebId=%{public}d", nwebId);
+        return;
+    }
+    if (!IsSupportedDevicePermissionHardwareType(args.hardwareType)) {
+        WVLOG_E("RevokeDevicePermissions unsupported hardwareType=%{public}d", args.hardwareType);
+        AniBusinessError::ThrowErrorByErrCode(env, CAPABILITY_NOT_SUPPORTED_ERROR);
+        return;
+    }
+    NWebDevicePermissionDeviceIdentifier nwebDevice;
+    if (args.hasDevice) {
+        nwebDevice.vendor_id = args.device.vendorId;
+        nwebDevice.product_id = args.device.productId;
+        nwebDevice.device_key = args.device.deviceKey;
+        nwebDevice.device_name = args.device.deviceName;
+    }
+    nweb_ptr->RevokeDevicePermissions(static_cast<NWebDevicePermissionHardwareType>(args.hardwareType),
+                                      args.origin, nwebDevice, args.isIncognito);
+}
+
+static void RevokeDevicePermissionsIncognito(ani_env *env, ani_object object, ani_enum_item hwType,
+    ani_object incognitoObj)
+{
+    if (!env) {
+        WVLOG_E("env is nullptr");
+        return;
+    }
+    DeviceRevokeArgs args;
+    if (!ParseDevicePermissionHardwareType(env, hwType, args.hardwareType)) {
+        return;
+    }
+    if (!ParseDevicePermissionIncognito(env, incognitoObj, args.isIncognito)) {
+        return;
+    }
+    RevokeDevicePermissionsImpl(env, object, args);
+}
+
+static void RevokeDevicePermissionsForOrigin(ani_env *env, ani_object object, ani_enum_item hwType,
+    ani_string origin, ani_object incognitoObj)
+{
+    if (!env) {
+        WVLOG_E("env is nullptr");
+        return;
+    }
+    DeviceRevokeArgs args;
+    if (!ParseDevicePermissionHardwareType(env, hwType, args.hardwareType)) {
+        return;
+    }
+    if (!ParseDevicePermissionOrigin(env, origin, args.origin)) {
+        return;
+    }
+    args.hasOrigin = true;
+    if (!ParseDevicePermissionIncognito(env, incognitoObj, args.isIncognito)) {
+        return;
+    }
+    RevokeDevicePermissionsImpl(env, object, args);
+}
+
+static void RevokeDevicePermissionsForDeviceInner(ani_env *env, ani_object object, ani_enum_item hwType,
+    ani_string origin, ani_object argsObj)
+{
+    if (!env) {
+        WVLOG_E("env is nullptr");
+        return;
+    }
+    DeviceRevokeArgs args;
+    if (!ParseDevicePermissionHardwareType(env, hwType, args.hardwareType)) {
+        return;
+    }
+    if (!ParseDevicePermissionOrigin(env, origin, args.origin)) {
+        return;
+    }
+    args.hasOrigin = true;
+    if (!ParseDevicePermissionArgsDevice(env, argsObj, args.device)) {
+        return;
+    }
+    args.hasDevice = true;
+    if (!ParseDevicePermissionArgsIncognito(env, argsObj, args.isIncognito)) {
+        return;
+    }
+    RevokeDevicePermissionsImpl(env, object, args);
+}
+
+static void SetDeviceGuardPolicyInner(ani_env *env, ani_object object, ani_enum_item hwType,
+    ani_enum_item policy, ani_object argsObj)
+{
+    if (!env) {
+        WVLOG_E("env is nullptr");
+        return;
+    }
+    int32_t hardwareType = 0;
+    if (!ParseDevicePermissionHardwareType(env, hwType, hardwareType)) {
+        return;
+    }
+    int32_t policyValue = 0;
+    if (!ParseDevicePermissionPolicy(env, policy, policyValue)) {
+        return;
+    }
+    std::string origin;
+    if (!ParseDevicePermissionArgsOrigin(env, argsObj, origin)) {
+        return;
+    }
+    bool isIncognito = false;
+    if (!ParseDevicePermissionArgsIncognito(env, argsObj, isIncognito)) {
+        return;
+    }
+    auto *controller = reinterpret_cast<WebviewController *>(AniParseUtils::Unwrap(env, object));
+    if (!controller || !controller->IsInit()) {
+        AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
+        return;
+    }
+    int32_t nwebId = controller->GetWebId();
+    WVLOG_I("SetDeviceGuardPolicy nwebId=%{public}d hwType=%{public}d policy=%{public}d "
+            "isIncognito=%{public}d",
+            nwebId, hardwareType, policyValue, static_cast<int32_t>(isIncognito));
+    auto nweb_ptr = NWebHelper::Instance().GetNWeb(nwebId);
+    if (!nweb_ptr) {
+        WVLOG_E("SetDeviceGuardPolicy GetNWeb failed for nwebId=%{public}d", nwebId);
+        return;
+    }
+    if (!IsSupportedDevicePermissionHardwareType(hardwareType)) {
+        WVLOG_E("SetDeviceGuardPolicy unsupported hardwareType=%{public}d", hardwareType);
+        AniBusinessError::ThrowErrorByErrCode(env, CAPABILITY_NOT_SUPPORTED_ERROR);
+        return;
+    }
+    // Global policy only accepts ASK/BLOCK; DEFAULT is treated as ASK
+    // rather than rejected.
+    if (origin.empty() && policyValue == static_cast<int32_t>(NWebDeviceGuardPolicy::DEFAULT)) {
+        WVLOG_I("SetDeviceGuardPolicy global policy DEFAULT treated as ASK");
+        policyValue = static_cast<int32_t>(NWebDeviceGuardPolicy::ASK);
+    }
+    nweb_ptr->SetGuardPolicy(static_cast<NWebDevicePermissionHardwareType>(hardwareType),
+                             static_cast<NWebDeviceGuardPolicy>(policyValue), origin, isIncognito);
+}
+
+static ani_enum_item GetDeviceGuardPolicy(ani_env *env, ani_object object, ani_enum_item hwType,
+    ani_object originObj, ani_object incognitoObj)
+{
+    ani_enum_item result = nullptr;
+    if (!env) {
+        WVLOG_E("env is nullptr");
+        return result;
+    }
+    int32_t hardwareType = 0;
+    if (!ParseDevicePermissionHardwareType(env, hwType, hardwareType)) {
+        return result;
+    }
+    std::string origin;
+    if (!ParseDevicePermissionOptionalOrigin(env, originObj, origin)) {
+        return result;
+    }
+    bool isIncognito = false;
+    if (!ParseDevicePermissionIncognito(env, incognitoObj, isIncognito)) {
+        return result;
+    }
+    auto *controller = reinterpret_cast<WebviewController *>(AniParseUtils::Unwrap(env, object));
+    if (!controller || !controller->IsInit()) {
+        AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
+        return result;
+    }
+    int32_t nwebId = controller->GetWebId();
+    auto nweb_ptr = NWebHelper::Instance().GetNWeb(nwebId);
+    if (!nweb_ptr) {
+        WVLOG_E("GetDeviceGuardPolicy GetNWeb failed for nwebId=%{public}d", nwebId);
+        return result;
+    }
+    if (!IsSupportedDevicePermissionHardwareType(hardwareType)) {
+        WVLOG_E("GetDeviceGuardPolicy unsupported hardwareType=%{public}d", hardwareType);
+        AniBusinessError::ThrowErrorByErrCode(env, CAPABILITY_NOT_SUPPORTED_ERROR);
+        return result;
+    }
+    NWebDeviceGuardPolicy policy = nweb_ptr->GetGuardPolicy(
+        static_cast<NWebDevicePermissionHardwareType>(hardwareType), origin, isIncognito);
+    ani_enum guardEnum = nullptr;
+    if (env->FindEnum(ANI_ENUM_WEB_DEVICE_GUARD_POLICY, &guardEnum) != ANI_OK) {
+        WVLOG_E("GetDeviceGuardPolicy find enum failed");
+        return result;
+    }
+    env->Enum_GetEnumItemByIndex(guardEnum, static_cast<int32_t>(policy), &result);
+    return result;
 }
 
 static void OnQueryNavigationConfig(ani_env* env, ani_object object, ani_fn_object callback)
@@ -8314,6 +8820,18 @@ ani_status StsWebviewControllerInit(ani_env *env)
         ani_native_function { "clearMatches", nullptr, reinterpret_cast<void *>(clearMatches) },
         ani_native_function { "startDownload", nullptr, reinterpret_cast<void *>(StartDownload) },
         ani_native_function { "setDownloadDelegate", nullptr, reinterpret_cast<void *>(SetDownloadDelegate) },
+        ani_native_function { "setDevicePermissionDelegate", nullptr,
+                              reinterpret_cast<void *>(SetDevicePermissionDelegate) },
+        ani_native_function { "revokeDevicePermissionsIncognito", nullptr,
+                              reinterpret_cast<void *>(RevokeDevicePermissionsIncognito) },
+        ani_native_function { "revokeDevicePermissionsForOrigin", nullptr,
+                              reinterpret_cast<void *>(RevokeDevicePermissionsForOrigin) },
+        ani_native_function { "revokeDevicePermissionsForDeviceInner", nullptr,
+                              reinterpret_cast<void *>(RevokeDevicePermissionsForDeviceInner) },
+        ani_native_function { "setDeviceGuardPolicyInner", nullptr,
+                              reinterpret_cast<void *>(SetDeviceGuardPolicyInner) },
+        ani_native_function { "getDeviceGuardPolicy", nullptr,
+                              reinterpret_cast<void *>(GetDeviceGuardPolicy) },
         ani_native_function { "onQueryNavigationConfig", nullptr,
                               reinterpret_cast<void *>(OnQueryNavigationConfig) },
         ani_native_function { "getBackForwardEntries", nullptr, reinterpret_cast<void *>(GetBackForwardEntries) },

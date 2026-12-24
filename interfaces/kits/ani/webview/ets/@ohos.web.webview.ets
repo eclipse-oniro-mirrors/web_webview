@@ -917,6 +917,35 @@ export default namespace webview {
         native clearMatches(): void;
         native startDownload(url: string): void;
         native setDownloadDelegate(delegate: WebDownloadDelegate): void;
+        native setDevicePermissionDelegate(delegate: WebDevicePermissionDelegate): void;
+        native revokeDevicePermissionsIncognito(hardwareType: WebHardwareType, incognito?: boolean): void;
+        native revokeDevicePermissionsForOrigin(hardwareType: WebHardwareType, origin: string, incognito?: boolean): void;
+        native revokeDevicePermissionsForDeviceInner(hardwareType: WebHardwareType, origin: string,
+            args: WebDevicePermissionArgs): void;
+        revokeDevicePermissions(hardwareType: WebHardwareType, incognito?: boolean): void {
+            this.revokeDevicePermissionsIncognito(hardwareType, incognito);
+        }
+        revokeDevicePermissions(hardwareType: WebHardwareType, origin: string, incognito?: boolean): void {
+            this.revokeDevicePermissionsForOrigin(hardwareType, origin, incognito);
+        }
+        revokeDevicePermissions(hardwareType: WebHardwareType, origin: string, device: WebDeviceIdentifier,
+            incognito?: boolean): void {
+            let args = new WebDevicePermissionArgs();
+            args.device = device;
+            args.incognito = incognito;
+            this.revokeDevicePermissionsForDeviceInner(hardwareType, origin, args);
+        }
+        native setDeviceGuardPolicyInner(hardwareType: WebHardwareType, policy: WebDeviceGuardPolicy,
+            args: WebDevicePermissionArgs): void;
+        setDeviceGuardPolicy(hardwareType: WebHardwareType, policy: WebDeviceGuardPolicy,
+            origin?: string, incognito?: boolean): void {
+            let args = new WebDevicePermissionArgs();
+            args.origin = origin;
+            args.incognito = incognito;
+            this.setDeviceGuardPolicyInner(hardwareType, policy, args);
+        }
+        native getDeviceGuardPolicy(hardwareType: WebHardwareType, origin?: string, incognito?: boolean):
+            WebDeviceGuardPolicy;
         native onQueryNavigationConfig(callback: (params: NavigationConfigParams) => NavigationConfigResult): void;
         native getBackForwardEntries(): BackForwardList;
         native setUrlTrustList(urlTrustList: string): void;
@@ -1615,6 +1644,204 @@ export default namespace webview {
 
         native static resumeDownload(webDownloadItem: WebDownloadItem): void;
         native static setDownloadDelegate(delegate: WebDownloadDelegate): void;
+    }
+
+    export enum WebHardwareType {
+        USB = 0,
+        SERIAL = 1,
+        HID = 2,
+        BLUETOOTH = 3
+    }
+
+    export enum WebDeviceGuardPolicy {
+        ASK = 0,
+        BLOCK = 1,
+        DEFAULT = 2
+    }
+
+    export enum WebDeviceListUpdateAction {
+        ADD = 0,
+        REMOVE = 1
+    }
+
+    export interface WebDeviceIdentifier {
+        vendorId: int;
+        productId: int;
+        deviceKey: string;
+        deviceName: string;
+    }
+
+    export class WebDeviceIdentifierInner implements WebDeviceIdentifier {
+        vendorId: int = 0;
+        productId: int = 0;
+        deviceKey: string = "";
+        deviceName: string = "";
+        constructor() {};
+    }
+
+    export interface WebDevicePermissionRequestInfo {
+        hardwareType: WebHardwareType;
+        origin: string;
+        incognito: boolean;
+    }
+
+    export class WebDevicePermissionRequestInfoInner implements WebDevicePermissionRequestInfo {
+        hardwareType: WebHardwareType = WebHardwareType.USB;
+        origin: string = "";
+        incognito: boolean = false;
+        constructor() {};
+    }
+
+    export interface WebDevicePermissionRevokeEvent {
+        hardwareType: WebHardwareType;
+        origin: string;
+        device: WebDeviceIdentifier;
+        incognito: boolean;
+    }
+
+    export class WebDevicePermissionRevokeEventInner implements WebDevicePermissionRevokeEvent {
+        hardwareType: WebHardwareType = WebHardwareType.USB;
+        origin: string = "";
+        device: WebDeviceIdentifier = new WebDeviceIdentifierInner();
+        incognito: boolean = false;
+        constructor() {};
+    }
+
+    export interface WebDeviceListUpdateEvent {
+        requestId: string;
+        action: WebDeviceListUpdateAction;
+        devices: Array<WebDeviceIdentifier>;
+    }
+
+    export class WebDeviceListUpdateEventInner implements WebDeviceListUpdateEvent {
+        requestId: string = "";
+        action: WebDeviceListUpdateAction = WebDeviceListUpdateAction.ADD;
+        devices: Array<WebDeviceIdentifier> = [];
+        constructor() {};
+    }
+
+    export interface WebDevicePermissionItem {
+        vendorId: int;
+        productId: int;
+        deviceKey: string;
+        origin: string;
+        incognito?: boolean;
+    }
+
+    export interface WebDeviceSiteGuardPolicy {
+        origin: string;
+        policy: WebDeviceGuardPolicy;
+        incognito?: boolean;
+    }
+
+    export interface WebDeviceGuardConfig {
+        globalPolicy: WebDeviceGuardPolicy;
+        sitePolicies: Array<WebDeviceSiteGuardPolicy>;
+    }
+
+    // Internal argument bundle of the device permission controller
+    // methods, keeping the native binding functions within the
+    // parameter-count limit. Not declared in the public API.
+    export class WebDevicePermissionArgs {
+        origin?: string;
+        device?: WebDeviceIdentifier;
+        incognito?: boolean;
+        constructor() {};
+    }
+
+    export interface WebDevicePermissionConfig {
+        hardwareType: WebHardwareType;
+        permissionList: Array<WebDevicePermissionItem>;
+        guard: WebDeviceGuardConfig;
+    }
+
+    export class WebDevicePermissionRequest {
+        static {
+            loadLibraryWithPermissionCheck("webview_ani.z", "@ohos.web.webview");
+        }
+        private nativePtr: long = 0;
+        private cleaner?: Cleaner;
+
+        registerCleaner(ptr: long): void {
+            this.cleaner = new Cleaner(ptr, "WebDevicePermissionRequest")
+            destroyRegister.register(this, this.cleaner!, unregisterToken);
+        }
+        unregisterCleaner(): void {
+            destroyRegister.unregister(unregisterToken);
+        }
+
+        bindNativePtr(ptr: long): void {
+            if (this.nativePtr == 0) {
+                this.nativePtr = ptr;
+                this.registerCleaner(this.nativePtr)
+            }
+        }
+
+        constructor() {};
+
+        native getRequestInfo(): WebDevicePermissionRequestInfo;
+        native getRequestId(): string;
+        native getDeviceList(): Array<WebDeviceIdentifier>;
+        native select(device: WebDeviceIdentifier): void;
+        native cancel(): void;
+    }
+
+    export class WebDevicePermissionQuery {
+        static {
+            loadLibraryWithPermissionCheck("webview_ani.z", "@ohos.web.webview");
+        }
+        private nativePtr: long = 0;
+        private cleaner?: Cleaner;
+
+        registerCleaner(ptr: long): void {
+            this.cleaner = new Cleaner(ptr, "WebDevicePermissionQuery")
+            destroyRegister.register(this, this.cleaner!, unregisterToken);
+        }
+        unregisterCleaner(): void {
+            destroyRegister.unregister(unregisterToken);
+        }
+
+        bindNativePtr(ptr: long): void {
+            if (this.nativePtr == 0) {
+                this.nativePtr = ptr;
+                this.registerCleaner(this.nativePtr)
+            }
+        }
+
+        constructor() {};
+
+        native reply(config: Array<WebDevicePermissionConfig>): void;
+        native cancel(): void;
+    }
+
+    export class WebDevicePermissionDelegate {
+        static {
+            loadLibraryWithPermissionCheck("webview_ani.z", "@ohos.web.webview");
+        }
+        private nativePtr: long = 0;
+        private cleaner?: Cleaner;
+
+        registerCleaner(ptr: long): void {
+            this.cleaner = new Cleaner(ptr, "WebDevicePermissionDelegate")
+            destroyRegister.register(this, this.cleaner!, unregisterToken);
+        }
+        unregisterCleaner(): void {
+            destroyRegister.unregister(unregisterToken);
+        }
+
+        bindNativePtr(ptr: long): void {
+            if (this.nativePtr == 0) {
+                this.nativePtr = ptr;
+                this.registerCleaner(this.nativePtr)
+            }
+        }
+
+        native constructor();
+
+        native onDeviceSelect(callback: (request: WebDevicePermissionRequest) => void): void;
+        native onQueryDevicePermission(callback: (query: WebDevicePermissionQuery) => void): void;
+        native onDevicePermissionRevoke(callback: (event: WebDevicePermissionRevokeEvent) => void): void;
+        native onDeviceListUpdate(callback: (event: WebDeviceListUpdateEvent) => void): void;
     }
 
     export class BackForwardCacheSupportedFeatures {
