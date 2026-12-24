@@ -8568,11 +8568,6 @@ napi_value NapiWebviewController::RemoveVisitedLinksSince(napi_env env, napi_cal
     }
     int64_t timeMs = static_cast<int64_t>(dateValue);
 
-    if (!NWebHelper::Instance().HasLoadWebEngine()) {
-        BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
-        return result;
-    }
-
     if (argc == INTEGER_TWO) {
         napi_valuetype callbackType = napi_null;
         napi_typeof(env, argv[INTEGER_ONE], &callbackType);
