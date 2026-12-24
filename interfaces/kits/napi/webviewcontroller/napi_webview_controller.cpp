@@ -6318,8 +6318,8 @@ bool UnwrapDevicePermissionDelegate(napi_env env, napi_value obj,
     DelegateHolder *holder = nullptr;
     napi_status status = napi_unwrap(env, obj, reinterpret_cast<void **>(&holder));
     if (status != napi_ok || holder == nullptr || !holder->delegate) {
-        WVLOG_E("SetDevicePermissionDelegate delegate is null, ret=%{public}d",
-                static_cast<int32_t>(status));
+        WVLOG_E("errorCode 401,errorMsg: Parameter error.the type of 'delegate'must be"
+        "WebDevicePermissionDelegate, ret=%{public}d", static_cast<int32_t>(status));
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "delegate",
                                     "WebDevicePermissionDelegate"));
@@ -6365,6 +6365,7 @@ napi_value NapiWebviewController::SetDevicePermissionDelegate(napi_env env, napi
     napi_get_cb_info(env, info, &argc, argv, &thisVar, &data);
 
     if (argc < 1) {
+        WVLOG_E("errorCode 401, errorMsg: Parameter error.The number of params must more than one")
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one"));
         return nullptr;
@@ -6382,8 +6383,9 @@ napi_value NapiWebviewController::SetDevicePermissionDelegate(napi_env env, napi
     WebviewController *webviewController = nullptr;
     NAPI_CALL(env, napi_unwrap(env, thisVar, reinterpret_cast<void **>(&webviewController)));
     if (webviewController == nullptr || !webviewController->IsInit()) {
+        WVLOG_E("errorCode 17100001, errorMsg: Init error. The WebviewController must be "
+        "associated with a Web component.");
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
-        WVLOG_E("SetDevicePermissionDelegate napi unwrap webviewController failed");
         return nullptr;
     }
 
@@ -6491,8 +6493,9 @@ napi_value NapiWebviewController::RevokeDevicePermissions(napi_env env, napi_cal
     WebviewController *webviewController = nullptr;
     NAPI_CALL(env, napi_unwrap(env, thisVar, reinterpret_cast<void **>(&webviewController)));
     if (webviewController == nullptr || !webviewController->IsInit()) {
+        WVLOG_E("errorCode 17100001, errorMsg: Init error. The WebviewController must be "
+        "associated with a Web component.");
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
-        WVLOG_E("RevokeDevicePermissions napi unwrap failed");
         return nullptr;
     }
     RevokeArgs args;
@@ -6510,8 +6513,11 @@ napi_value NapiWebviewController::RevokeDevicePermissions(napi_env env, napi_cal
         return nullptr;
     }
     if (!IsSupportedDeviceHardwareType(args.hardwareType)) {
-        WVLOG_E("RevokeDevicePermissions unsupported hardwareType=%{public}d", args.hardwareType);
-        BusinessError::ThrowErrorByErrcode(env, CAPABILITY_NOT_SUPPORTED_ERROR);
+        WVLOG_E("errorCode 801, errorMsg: Capability not supported because the device does not"
+                "support the specified hardwareType, hardwareType=%{public}d", 
+                args.hardwareType);
+        BusinessError::ThrowErrorByErrcode(env, CAPABILITY_NOT_SUPPORTED_ERROR,
+            "Capability not supported because the device does not support the specified hardwareType");
         return nullptr;
     }
     NWebDevicePermissionDeviceIdentifier nwebDevice;
@@ -6571,8 +6577,9 @@ napi_value NapiWebviewController::SetGuardPolicy(napi_env env, napi_callback_inf
     WebviewController *webviewController = nullptr;
     NAPI_CALL(env, napi_unwrap(env, thisVar, reinterpret_cast<void **>(&webviewController)));
     if (webviewController == nullptr || !webviewController->IsInit()) {
+        WVLOG_E("errorCode 17100001, errorMsg: Init error. The WebviewController must be"
+        "associated with a Web component.");
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
-        WVLOG_E("SetGuardPolicy napi unwrap failed");
         return nullptr;
     }
     GuardPolicyArgs args;
@@ -6590,8 +6597,11 @@ napi_value NapiWebviewController::SetGuardPolicy(napi_env env, napi_callback_inf
         return nullptr;
     }
     if (!IsSupportedDeviceHardwareType(args.hardwareType)) {
-        WVLOG_E("SetGuardPolicy unsupported hardwareType=%{public}d", args.hardwareType);
-        BusinessError::ThrowErrorByErrcode(env, CAPABILITY_NOT_SUPPORTED_ERROR);
+        WVLOG_E("errorCode 801, errorMsg: Capability not supported because the device does not"
+                "support the specified hardwareType, hardwareType=%{public}d", 
+                args.hardwareType);
+        BusinessError::ThrowErrorByErrcode(env, CAPABILITY_NOT_SUPPORTED_ERROR,
+            "Capability not supported because the device does not support the specified hardwareType");
         return nullptr;
     }
     nweb_ptr->SetGuardPolicy(
@@ -6609,8 +6619,9 @@ napi_value NapiWebviewController::GetDeviceGuardPolicy(napi_env env, napi_callba
     WebviewController *webviewController = nullptr;
     NAPI_CALL(env, napi_unwrap(env, thisVar, reinterpret_cast<void **>(&webviewController)));
     if (webviewController == nullptr || !webviewController->IsInit()) {
+        WVLOG_E("errorCode 17100001, errorMsg: Init error. The WebviewController must be"
+        "associated with a Web component.");
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
-        WVLOG_E("GetDeviceGuardPolicy napi unwrap failed");
         return nullptr;
     }
     GuardPolicyArgs args;
@@ -6633,8 +6644,11 @@ napi_value NapiWebviewController::GetDeviceGuardPolicy(napi_env env, napi_callba
         return nullptr;
     }
     if (!IsSupportedDeviceHardwareType(args.hardwareType)) {
-        WVLOG_E("GetDeviceGuardPolicy unsupported hardwareType=%{public}d", args.hardwareType);
-        BusinessError::ThrowErrorByErrcode(env, CAPABILITY_NOT_SUPPORTED_ERROR);
+        WVLOG_E("errorCode 801, errorMsg: Capability not supported because the device does not"
+                "support the specified hardwareType, hardwareType=%{public}d", 
+                args.hardwareType);
+        BusinessError::ThrowErrorByErrcode(env, CAPABILITY_NOT_SUPPORTED_ERROR,
+            "Capability not supported because the device does not support the specified hardwareType");
         return nullptr;
     }
     NWebDeviceGuardPolicy policy = nweb_ptr->GetGuardPolicy(
@@ -6650,12 +6664,15 @@ napi_value NapiWebviewController::GetDeviceGuardPolicy(napi_env env, napi_callba
 bool NapiWebviewController::ParseHardwareTypeArg(napi_env env, napi_value arg, int32_t& out)
 {
     if (!NapiParseUtils::ParseInt32(env, arg, out)) {
+        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'HardwareType' "
+        "must be WebHardwareType.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "hardwareType", "WebHardwareType"));
         return false;
     }
     if (out < 0 || out > DEVICE_PERM_MAX_HARDWARE_TYPE) {
-        WVLOG_E("ParseHardwareTypeArg invalid hardwareType=%{public}d", out);
+        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'HardwareType' "
+        "must be WebHardwareType, invalid hardwareType=%{public}d", out);
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             "BusinessError: 401. Parameter error. 'hardwareType' must be a valid WebHardwareType.");
         return false;
@@ -6683,7 +6700,9 @@ bool NapiWebviewController::ParseOptionalOriginArg(napi_env env, napi_value arg,
     hasOrigin = true;
     // Overlong origin -> 17100011.
     if (origin.length() > DEVICE_PERM_MAX_ORIGIN_LENGTH) {
-        WVLOG_E("ParseOptionalOriginArg overlong origin, len=%{public}zu", origin.length());
+        WVLOG_E("errorCode 17100011, errorMsg: Invaild error. The length of 'origin' must not"
+                "exceed %{public}zu, actual len=%{public}zu",
+                DEVICE_PERM_MAX_ORIGIN_LENGTH, origin.length());
         BusinessError::ThrowErrorByErrcode(env, NWebError::INVALID_ORIGIN);
         return false;
     }
