@@ -6365,7 +6365,7 @@ napi_value NapiWebviewController::SetDevicePermissionDelegate(napi_env env, napi
     napi_get_cb_info(env, info, &argc, argv, &thisVar, &data);
 
     if (argc < 1) {
-        WVLOG_E("errorCode 401, errorMsg: Parameter error.The number of params must be one")
+        WVLOG_E("errorCode 401, errorMsg: Parameter error.The number of params must be one");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one"));
         return nullptr;
