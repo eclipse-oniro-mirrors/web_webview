@@ -51,6 +51,7 @@ const char* const g_throttleMethodNames[] = {
 };
 constexpr size_t THROTTLE_METHOD_COUNT =
     sizeof(g_throttleMethodNames) / sizeof(g_throttleMethodNames[0]);
+constexpr ani_size THROTTLE_LOCAL_REFS_CAPACITY = 32;
 
 // NWebThrottleStage values ordered to match g_throttleMethodNames.
 const NWebThrottleStage g_throttleStages[] = {
@@ -273,7 +274,7 @@ NWebThrottleAction NormalizeThrottleAction(ani_env* env, ani_ref result)
 NWebThrottleAction AniNavigationThrottleHandler::OnThrottleEvent(
     NWebThrottleStage stage, const NWebNavigationThrottleInfo& info, uint64_t deferId)
 {
-    WVLOG_I("ANI OnThrottleEvent: stage=%{public}d url=[%{public}s] deferId=%{public}llu",
+    WVLOG_I("ANI OnThrottleEvent: stage=%{public}d url=[%{private}s] deferId=%{public}llu",
             static_cast<int>(stage), info.url.c_str(),
             static_cast<unsigned long long>(deferId));
     if (vm_ == nullptr || throttleRef_ == nullptr) {
@@ -283,6 +284,10 @@ NWebThrottleAction AniNavigationThrottleHandler::OnThrottleEvent(
     ani_env* env = nullptr;
     if (vm_->GetEnv(ANI_VERSION_1, &env) != ANI_OK || env == nullptr) {
         WVLOG_E("OnThrottleEvent: GetEnv failed, fall back to PROCEED");
+        return NWebThrottleAction::PROCEED;
+    }
+    if (env->CreateLocalScope(THROTTLE_LOCAL_REFS_CAPACITY) != ANI_OK) {
+        WVLOG_E("OnThrottleEvent: CreateLocalScope failed, fall back to PROCEED");
         return NWebThrottleAction::PROCEED;
     }
     size_t methodIndex = 0;
@@ -297,17 +302,20 @@ NWebThrottleAction AniNavigationThrottleHandler::OnThrottleEvent(
     if (!stageFound || methods_[methodIndex] == nullptr) {
         WVLOG_E("ANI OnThrottleEvent: stage not found or method null, stage=%{public}d",
                 static_cast<int>(stage));
+        env->DestroyLocalScope();
         return NWebThrottleAction::PROCEED;
     }
 
     ani_object infoObj = nullptr;
     if (!BuildNavigationInfoObject(env, info, infoObj)) {
         WVLOG_E("ANI OnThrottleEvent: BuildNavigationInfoObject failed");
+        env->DestroyLocalScope();
         return NWebThrottleAction::PROCEED;
     }
     ani_object callbackObj = nullptr;
     if (!BuildDeferCallbackObject(env, deferId, nwebId_, callbackObj)) {
         WVLOG_E("ANI OnThrottleEvent: BuildDeferCallbackObject failed");
+        env->DestroyLocalScope();
         return NWebThrottleAction::PROCEED;
     }
 
@@ -317,9 +325,12 @@ NWebThrottleAction AniNavigationThrottleHandler::OnThrottleEvent(
     if (status != ANI_OK) {
         WVLOG_E("OnThrottleEvent: call %{public}s failed, fall back to PROCEED",
                 g_throttleMethodNames[methodIndex]);
+        env->DestroyLocalScope();
         return NWebThrottleAction::PROCEED;
     }
-    return NormalizeThrottleAction(env, result);
+    NWebThrottleAction action = NormalizeThrottleAction(env, result);
+    env->DestroyLocalScope();
+    return action;
 }
 
 namespace {

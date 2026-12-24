@@ -19,6 +19,7 @@
 
 #include "nweb_helper.h"
 #include "nweb_log.h"
+#include "nweb_napi_scope.h"
 
 namespace OHOS::NWeb {
 namespace {
@@ -170,9 +171,18 @@ public:
                                        const NWebNavigationThrottleInfo& info,
                                        uint64_t deferId) override
     {
-        WVLOG_I("NAPI OnThrottleEvent: stage=%{public}d url=[%{public}s] deferId=%{public}llu",
+        WVLOG_I("NAPI OnThrottleEvent: stage=%{public}d url=[%{private}s] deferId=%{public}llu",
                 static_cast<int>(stage), info.url.c_str(),
                 static_cast<unsigned long long>(deferId));
+        if (env_ == nullptr) {
+            WVLOG_E("NAPI OnThrottleEvent: env is null");
+            return NWebThrottleAction::PROCEED;
+        }
+        OHOS::NApiScope scope(env_);
+        if (!scope.IsVaild()) {
+            WVLOG_E("NAPI OnThrottleEvent: open handle scope failed");
+            return NWebThrottleAction::PROCEED;
+        }
         napi_value throttle = throttleRef_.GetRefValue();
         if (throttle == nullptr) {
             return NWebThrottleAction::PROCEED;
