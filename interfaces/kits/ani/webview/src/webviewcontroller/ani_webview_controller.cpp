@@ -1532,7 +1532,8 @@ WEBVIEW_ANI_STATIC void Zoom(ani_env *env, ani_object object, ani_double factor)
             WVLOG_E("Zoom failed.");
             return;
         }
-        WVLOG_E("errorCode %{public}d, errorMsg: Zoom failed", static_cast<int32_t>(ret));
+        WVLOG_E("errorCode %{public}d, errorMsg: %{public}s", static_cast<int32_t>(ret),
+            NWebError::GetErrMsgByErrCode(ret).c_str());
         AniBusinessError::ThrowErrorByErrCode(env, ret);
     }
 }

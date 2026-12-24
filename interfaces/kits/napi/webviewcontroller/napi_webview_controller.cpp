@@ -337,10 +337,9 @@ bool CheckCacheKey(napi_env env, const std::string& cacheKey)
 {
     for (char c : cacheKey) {
         if (!isalnum(c)) {
-            WVLOG_E("errorCode 401, errorMessage: Parameter error."
-                "The character of 'cacheKey' must be number or letters.");
-            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-                "Parameter error. The character of 'cacheKey' must be number or letters.");
+            std::string errMsg = "Parameter error. The character of 'cacheKey' must be number or letters.";
+            WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
+            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
             return false;
         }
     }
@@ -390,10 +389,10 @@ std::shared_ptr<NWebEnginePrefetchArgs> ParsePrefetchArgs(napi_env env, napi_val
     std::string url;
     napi_get_named_property(env, preArgs, "url", &urlObj);
     if (!ParsePrepareUrl(env, urlObj, url)) {
-        WVLOG_E("errorCode 401, errorMessage: Parameter error."
-            "URL error. The webpage corresponding to the URL is invalid, or the URL length exceeds 2*1024*1024.");
-        BusinessError::ThrowErrorByErrcode(env, INVALID_URL, "Parameter error. "
-            "URL error. The webpage corresponding to the URL is invalid, or the URL length exceeds 2*1024*1024.");
+        std::string errMsg = "Parameter error. "
+            "URL error. The webpage corresponding to the URL is invalid, or the URL length exceeds 2*1024*1024.";
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
+        BusinessError::ThrowErrorByErrcode(env, INVALID_URL, errMsg);
         return nullptr;
     }
 
@@ -401,9 +400,9 @@ std::shared_ptr<NWebEnginePrefetchArgs> ParsePrefetchArgs(napi_env env, napi_val
     std::string method;
     napi_get_named_property(env, preArgs, "method", &methodObj);
     if (!ParsePrepareRequestMethod(env, methodObj, method)) {
-        WVLOG_E("errorCode 401, errorMessage: Parameter error. The type of 'method' must be string 'POST'.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            "Parameter error. The type of 'method' must be string 'POST'.");
+        std::string errMsg = "Parameter error. The type of 'method' must be string 'POST'.";
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
 
@@ -411,9 +410,9 @@ std::shared_ptr<NWebEnginePrefetchArgs> ParsePrefetchArgs(napi_env env, napi_val
     std::string formData;
     napi_get_named_property(env, preArgs, "formData", &formDataObj);
     if (!NapiParseUtils::ParseString(env, formDataObj, formData)) {
-        WVLOG_E("errorCode 401, errorMessage: Parameter error. The type of 'formData' must be string.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            "Parameter error. The type of 'formData' must be string.");
+        std::string errMsg = "Parameter error. The type of 'formData' must be string.";
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
     std::shared_ptr<NWebEnginePrefetchArgs> prefetchArgs = std::make_shared<NWebEnginePrefetchArgsImpl>(
@@ -4103,14 +4102,14 @@ napi_value NapiWebviewController::Zoom(napi_env env, napi_callback_info info)
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_ONE) {
         std::string errMsg = "Parameter error. The number of params must be one.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be one.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
     float factor = 0.0;
     if (!NapiParseUtils::ParseFloat(env, argv[0], factor)) {
         std::string errMsg = "Parameter error. The type of 'factor' must be number.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'factor' must be number.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
@@ -4128,7 +4127,8 @@ napi_value NapiWebviewController::Zoom(napi_env env, napi_callback_info info)
             WVLOG_E("Zoom failed.");
             return result;
         }
-        WVLOG_E("errorCode %{public}d, errorMsg: Zoom failed", static_cast<int32_t>(ret));
+        WVLOG_E("errorCode %{public}d, errorMsg: %{public}s", static_cast<int32_t>(ret),
+            NWebError::GetErrMsgByErrCode(ret).c_str());
         BusinessError::ThrowErrorByErrcode(env, ret);
     }
 
@@ -5056,14 +5056,14 @@ napi_value NapiWebviewController::ScrollPageDown(napi_env env, napi_callback_inf
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_ONE) {
         std::string errMsg = "Parameter error. The number of params must be one.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be one.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     if (!NapiParseUtils::ParseBoolean(env, argv[0], bottom)) {
         std::string errMsg = "Parameter error. The type of 'bottom' must be boolean.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'bottom' must be boolean.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
@@ -5089,14 +5089,14 @@ napi_value NapiWebviewController::ScrollPageUp(napi_env env, napi_callback_info 
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_ONE) {
         std::string errMsg = "Parameter error. The number of params must be one.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be one.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     if (!NapiParseUtils::ParseBoolean(env, argv[0], top)) {
         std::string errMsg = "Parameter error. The type of 'top' must be boolean.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'top' must be boolean.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
@@ -5289,21 +5289,21 @@ napi_value NapiWebviewController::ScrollTo(napi_env env, napi_callback_info info
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_TWO && argc != INTEGER_THREE) {
         std::string errMsg = "Parameter error. The number of params must be two or three.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be two or three.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     if (!NapiParseUtils::ParseFloat(env, argv[INTEGER_ZERO], x)) {
         std::string errMsg = "Parameter error. The type of 'x' must be number.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'x' must be number.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     if (!NapiParseUtils::ParseFloat(env, argv[INTEGER_ONE], y)) {
         std::string errMsg = "Parameter error. The type of 'y' must be number.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'y' must be number.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
@@ -5311,7 +5311,7 @@ napi_value NapiWebviewController::ScrollTo(napi_env env, napi_callback_info info
     if (argc == INTEGER_THREE) {
         if (!NapiParseUtils::ParseInt32(env, argv[INTEGER_TWO], duration)) {
             std::string errMsg = "Parameter error. The type of 'duration' must be number.";
-            WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'duration' must be number.");
+            WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
             BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
             return result;
         }
@@ -5345,21 +5345,21 @@ napi_value NapiWebviewController::ScrollBy(napi_env env, napi_callback_info info
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_TWO && argc != INTEGER_THREE) {
         std::string errMsg = "Parameter error. The number of params must be two or three.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be two or three.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     if (!NapiParseUtils::ParseFloat(env, argv[INTEGER_ZERO], deltaX)) {
         std::string errMsg = "Parameter error. The type of 'deltaX' must be number.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'deltaX' must be number.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     if (!NapiParseUtils::ParseFloat(env, argv[INTEGER_ONE], deltaY)) {
         std::string errMsg = "Parameter error. The type of 'deltaY' must be number.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'deltaY' must be number.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
@@ -5367,7 +5367,7 @@ napi_value NapiWebviewController::ScrollBy(napi_env env, napi_callback_info info
     if (argc == INTEGER_THREE) {
         if (!NapiParseUtils::ParseInt32(env, argv[INTEGER_TWO], duration)) {
             std::string errMsg = "Parameter error. The type of 'duration' must be number.";
-            WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'duration' must be number.");
+            WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
             BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
             return result;
         }
@@ -5400,21 +5400,21 @@ napi_value NapiWebviewController::SlideScroll(napi_env env, napi_callback_info i
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_TWO) {
         std::string errMsg = "Parameter error. The number of params must be two.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be two.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     if (!NapiParseUtils::ParseFloat(env, argv[INTEGER_ZERO], vx)) {
         std::string errMsg = "Parameter error. The type of 'vx' must be number.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'vx' must be number.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
 
     if (!NapiParseUtils::ParseFloat(env, argv[INTEGER_ONE], vy)) {
         std::string errMsg = "Parameter error. The type of 'vy' must be number.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'vy' must be number.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
@@ -5440,14 +5440,14 @@ napi_value NapiWebviewController::SetScrollable(napi_env env, napi_callback_info
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_TWO && argc != argcForOld) {
         std::string errMsg = "Parameter error. The number of params must be one or two.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be one or two.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
     bool isEnableScroll;
     if (!NapiParseUtils::ParseBoolean(env, argv[0], isEnableScroll)) {
         std::string errMsg = "Parameter error. The type of 'enable' must be boolean.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'enable' must be boolean.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return result;
     }
@@ -5457,7 +5457,7 @@ napi_value NapiWebviewController::SetScrollable(napi_env env, napi_callback_info
         if (!NapiParseUtils::ParseInt32(env, argv[INTEGER_ONE], scrollType) || scrollType < 0 ||
             scrollType >= INTEGER_ONE) {
             std::string errMsg = "Parameter error. The type of 'scrollType' must be number.";
-            WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'scrollType' must be number.");
+            WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
             BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
             return result;
         }
@@ -5709,9 +5709,9 @@ napi_value NapiWebviewController::PrefetchResource(napi_env env, napi_callback_i
     napi_get_undefined(env, &result);
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc > INTEGER_FOUR || argc < INTEGER_ONE) {
-        WVLOG_E("errorCode 401, errorMessage: Parameter error. Arg count must between 1 and 4.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            "Parameter error. Arg count must between 1 and 4.");
+        std::string errMsg = "Parameter error. Arg count must between 1 and 4.";
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
 
@@ -5722,18 +5722,18 @@ napi_value NapiWebviewController::PrefetchResource(napi_env env, napi_callback_i
 
     std::map<std::string, std::string> additionalHttpHeaders;
     if (argc >= INTEGER_TWO && !ParseHttpHeaders(env, argv[INTEGER_ONE], &additionalHttpHeaders)) {
-        WVLOG_E("errorCode 401, errorMessage: Parameter error."
-            "The type of 'additionalHttpHeaders' must be Array of 'WebHeader'.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            "Parameter error. The type of 'additionalHttpHeaders' must be Array of 'WebHeader'.");
+        std::string errMsg = "Parameter error. "
+            "The type of 'additionalHttpHeaders' must be Array of 'WebHeader'.";
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
 
     std::string cacheKey;
     if ((argc >= INTEGER_THREE) && !NapiParseUtils::ParseString(env, argv[INTEGER_TWO], cacheKey)) {
-        WVLOG_E("errorCode 401, errorMessage: Parameter error. The type of 'cacheKey' must be string.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            "Parameter error. The type of 'cacheKey' must be string.");
+        std::string errMsg = "Parameter error. The type of 'cacheKey' must be string.";
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
 
@@ -5749,9 +5749,9 @@ napi_value NapiWebviewController::PrefetchResource(napi_env env, napi_callback_i
     if (argc >= INTEGER_FOUR) {
         if (!NapiParseUtils::ParseInt32(env, argv[INTEGER_THREE], cacheValidTime) || cacheValidTime <= 0 ||
             cacheValidTime > INT_MAX) {
-            WVLOG_E("errorCode 401, errorMessage: Parameter error. The character of 'cacheValidTime' must be int32.");
-            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-                "Parameter error. The character of 'cacheValidTime' must be int32.");
+            std::string errMsg = "Parameter error. The character of 'cacheValidTime' must be int32.";
+            WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
+            BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
             return nullptr;
         }
     }
@@ -8445,21 +8445,21 @@ napi_value NapiWebviewController::ScrollByWithResult(napi_env env, napi_callback
    napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
    if (argc != INTEGER_TWO) {
        std::string errMsg = "Parameter error. The number of params must be two.";
-       WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be two.");
+       WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
        return result;
    }
 
    if (!NapiParseUtils::ParseFloat(env, argv[INTEGER_ZERO], deltaX)) {
        std::string errMsg = "Parameter error. The type of 'deltaX' must be number.";
-       WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'deltaX' must be number.");
+       WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
        return result;
    }
 
    if (!NapiParseUtils::ParseFloat(env, argv[INTEGER_ONE], deltaY)) {
        std::string errMsg = "Parameter error. The type of 'deltaY' must be number.";
-       WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'deltaY' must be number.");
+       WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR, errMsg);
        return result;
    }

@@ -144,41 +144,41 @@ napi_value NapiWebDataBase::JsSaveHttpAuthCredentials(napi_env env, napi_callbac
     napi_get_cb_info(env, info, &argc, argv, &retValue, nullptr);
     if (argc != PARAMFOUR) {
         std::string errMsg = "Parameter error. The number of params must be four.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be four.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
     std::string host;
     if (!GetStringPara(env, argv[PARAMZERO], host)) {
         std::string errMsg = "Parameter error. The type of 'host' must be string.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'host' must be string.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
     std::string realm;
     if (!GetStringPara(env, argv[PARAMONE], realm)) {
         std::string errMsg = "Parameter error. The type of 'realm' must be string.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'realm' must be string.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
     std::string username;
     if (!GetStringPara(env, argv[PARAMTWO], username)) {
         std::string errMsg = "Parameter error. The type of 'username' must be string.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'username' must be string.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
     if (host.empty() || username.empty()) {
         std::string errMsg = "Parameter error. The type of 'host' and 'username' can not be ignored.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'host' and 'username' can not be ignored.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
     size_t bufferSize = 0;
     if (!GetSize(env, argv[PARAMTHREE], bufferSize) || bufferSize > MAX_PWD_LENGTH) {
         std::string errMsg = "Parameter error. The length of 'password' must be between 0 and 256.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The length of 'password' must be between 0 and 256.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
@@ -186,7 +186,7 @@ napi_value NapiWebDataBase::JsSaveHttpAuthCredentials(napi_env env, napi_callbac
         char password[bufferSize + 1];
         if (!GetCharPara(env, argv[PARAMTHREE], password, bufferSize)) {
             std::string errMsg = "Parameter error. The length of 'password' obtained twice are different";
-            WVLOG_E("errorCode 401, errorMsg: Parameter error. The length of 'password' obtained twice are different");
+            WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
             NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
             return nullptr;
         }
@@ -210,7 +210,7 @@ napi_value NapiWebDataBase::JsGetHttpAuthCredentials(napi_env env, napi_callback
     napi_get_cb_info(env, info, &argc, argv, &retValue, nullptr);
     if (argc != PARAMTWO) {
         std::string errMsg = "Parameter error. The number of params must be two.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be two.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
@@ -218,7 +218,7 @@ napi_value NapiWebDataBase::JsGetHttpAuthCredentials(napi_env env, napi_callback
     std::string host;
     if (!GetStringPara(env, argv[PARAMZERO], host)) {
         std::string errMsg = "Parameter error. The type of 'host' must be string.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'host' must be string.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
@@ -226,14 +226,14 @@ napi_value NapiWebDataBase::JsGetHttpAuthCredentials(napi_env env, napi_callback
     std::string realm;
     if (!GetStringPara(env, argv[PARAMONE], realm)) {
         std::string errMsg = "Parameter error. The type of 'realm' must be string.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'realm' must be string.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
 
     if (host.empty()) {
         std::string errMsg = "Parameter error. The type of 'host' can not be ignored.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'host' can not be ignored.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
