@@ -7914,16 +7914,17 @@ napi_value NapiWebviewController::TrimMemoryByPressureLevel(napi_env env,
     int32_t memoryLevel;
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_ONE) {
+        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be one.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString(
-                ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one"));
+                "Parameter error. The number of params must be one.");
         return result;
     }
 
     if (!NapiParseUtils::ParseInt32(env, argv[INTEGER_ZERO], memoryLevel)) {
+        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'level' must be PressureLevel.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR,
-                                    "PressureLevel", "number"));
+            "Parameter error. The type of 'level' must be PressureLevel.");
         return result;
     }
 
@@ -7969,15 +7970,17 @@ napi_value NapiWebviewController::RemoveVisitedLinksSince(napi_env env, napi_cal
     napi_get_undefined(env, &result);
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_ONE && argc != INTEGER_TWO) {
+        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be one or two.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_TWO, "one", "two"));
+            "Parameter error. The number of params must be one or two.");
         return result;
     }
 
     double dateValue = 0.0;
     if (napi_get_date_value(env, argv[0], &dateValue) != napi_ok) {
+        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'date' must be Date.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "date", "Date"));
+            "Parameter error. The type of 'date' must be Date.");
         return result;
     }
     int64_t timeMs = static_cast<int64_t>(dateValue);
@@ -7991,8 +7994,9 @@ napi_value NapiWebviewController::RemoveVisitedLinksSince(napi_env env, napi_cal
         napi_valuetype callbackType = napi_null;
         napi_typeof(env, argv[INTEGER_ONE], &callbackType);
         if (callbackType != napi_function) {
+            WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'callback' must be function.");
             BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-                NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "callback", "function"));
+                "Parameter error. The type of 'callback' must be function.");
             return result;
         }
         napi_ref jsCallback = nullptr;
@@ -8545,8 +8549,9 @@ napi_value NapiWebviewController::ClearBlanklessLoadingCache(napi_env env, napi_
 napi_value NapiWebviewController::AvoidVisibleViewportBottom(napi_env env, napi_callback_info info)
 {
     if (IS_CALLING_FROM_M114()) {
-        WVLOG_W("AvoidVisibleViewportBottom unsupported engine version: M114");
-        BusinessError::ThrowErrorByErrcode(env, CAPABILITY_NOT_SUPPORTED_ERROR);
+        WVLOG_E("errorCode 801, errorMsg: Capability not supported because the M114 engine version does not support this feature.");
+        BusinessError::ThrowErrorByErrcode(env, CAPABILITY_NOT_SUPPORTED_ERROR,
+            "Capability not supported because the M114 engine version does not support this feature.");
         return nullptr;
     }
     napi_value thisVar = nullptr;
@@ -8557,17 +8562,17 @@ napi_value NapiWebviewController::AvoidVisibleViewportBottom(napi_env env, napi_
     napi_get_cb_info(env, info, &argc, argv, &thisVar, &data);
 
     if (argc < INTEGER_ONE) {
-        WVLOG_E("Requires 1 parameters.");
+        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be one.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one"));
+            "Parameter error. The number of params must be one.");
         return nullptr;
     }
 
     int32_t avoidHeight = 0;
     if (!NapiParseUtils::ParseInt32(env, argv[INTEGER_ZERO], avoidHeight)) {
-        WVLOG_E("Parameter is not integer number type.");
+        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'avoidHeight' must be number.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "avoidHeight", "number"));
+            "Parameter error. The type of 'avoidHeight' must be number.");
         return nullptr;
     }
 
