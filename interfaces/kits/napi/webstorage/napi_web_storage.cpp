@@ -92,7 +92,7 @@ napi_value NapiWebStorage::JsDeleteOrigin(napi_env env, napi_callback_info info)
     napi_get_cb_info(env, info, &argc, &argv, &retValue, nullptr);
     if (argc != 1) {
         std::string errMsg = "Parameter error. The number of params must be one.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be one.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
@@ -101,14 +101,14 @@ napi_value NapiWebStorage::JsDeleteOrigin(napi_env env, napi_callback_info info)
     napi_typeof(env, argv, &valueType);
     if (valueType != napi_string) {
         std::string errMsg = "Parameter error. The type of 'origin' must be string.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'origin' must be string.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
     napi_get_value_string_utf8(env, argv, nullptr, 0, &bufferSize);
     if (bufferSize >= MAX_WEB_STRING_LENGTH) {
         std::string errMsg = "Parameter error. The length of 'origin' must less than 40960.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The length of 'origin' must less than 40960.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
@@ -117,7 +117,7 @@ napi_value NapiWebStorage::JsDeleteOrigin(napi_env env, napi_callback_info info)
     napi_get_value_string_utf8(env, argv, stringValue, bufferSize + 1, &jsStringLength);
     if (jsStringLength != bufferSize) {
         std::string errMsg = "Parameter error. The length of 'origin' obtained twice are different";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The length of 'origin' obtained twice are different");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
@@ -297,7 +297,7 @@ napi_value NapiWebStorage::JsGetOrigins(napi_env env, napi_callback_info info)
     napi_get_cb_info(env, info, &argc, &argv, &retValue, nullptr);
     if (argc != argcPromise && argc != argcCallback) {
         std::string errMsg = "Parameter error. The number of params must be zero or one.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be zero or one.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
@@ -307,7 +307,7 @@ napi_value NapiWebStorage::JsGetOrigins(napi_env env, napi_callback_info info)
         napi_typeof(env, argv, &valueType);
         if (valueType != napi_function) {
             std::string errMsg = "Parameter error. The type of 'callback' must be function.";
-            WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'callback' must be function.");
+            WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
             NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
             return nullptr;
         }
@@ -454,7 +454,7 @@ napi_value NapiWebStorage::JsGetOriginUsageOrQuota(napi_env env, napi_callback_i
     napi_get_cb_info(env, info, &argc, argv, &retValue, nullptr);
     if (argc != argcPromise && argc != argcCallback) {
         std::string errMsg = "Parameter error. The number of params must be one or two.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be one or two.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
@@ -462,7 +462,7 @@ napi_value NapiWebStorage::JsGetOriginUsageOrQuota(napi_env env, napi_callback_i
     napi_typeof(env, argv[PARAMZERO], &valueType);
     if (valueType != napi_string) {
         std::string errMsg = "Parameter error. The type of 'origin' must be string.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'origin' must be string.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
@@ -470,7 +470,7 @@ napi_value NapiWebStorage::JsGetOriginUsageOrQuota(napi_env env, napi_callback_i
     napi_get_value_string_utf8(env, argv[PARAMZERO], nullptr, 0, &bufferSize);
     if (bufferSize >= MAX_WEB_STRING_LENGTH) {
         std::string errMsg = "Parameter error. The length of 'origin' must less than 40960.";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The length of 'origin' must less than 40960.");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
@@ -479,7 +479,7 @@ napi_value NapiWebStorage::JsGetOriginUsageOrQuota(napi_env env, napi_callback_i
     napi_get_value_string_utf8(env, argv[PARAMZERO], stringValue, bufferSize + 1, &jsStringLength);
     if (jsStringLength != bufferSize) {
         std::string errMsg = "Parameter error. The length of 'origin' obtained twice are different";
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The length of 'origin' obtained twice are different");
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
         return nullptr;
     }
@@ -490,7 +490,7 @@ napi_value NapiWebStorage::JsGetOriginUsageOrQuota(napi_env env, napi_callback_i
         napi_typeof(env, argv[argcCallback - 1], &valueType);
         if (valueType != napi_function) {
             std::string errMsg = "Parameter error. The type of 'callback' must be function.";
-            WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'callback' must be function.");
+            WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
             NWebError::BusinessError::ThrowErrorByErrcode(env, NWebError::PARAM_CHECK_ERROR, errMsg);
             return nullptr;
         }
