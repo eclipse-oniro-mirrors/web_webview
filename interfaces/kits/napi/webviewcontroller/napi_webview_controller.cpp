@@ -8007,7 +8007,7 @@ napi_value NapiWebviewController::RemoveVisitedLinksSince(napi_env env, napi_cal
         }
         return result;
     }
-    
+
     napi_deferred deferred = nullptr;
     napi_value promise = nullptr;
     napi_create_promise(env, &deferred, &promise);
