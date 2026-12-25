@@ -7916,7 +7916,6 @@ napi_value NapiWebviewController::TrimMemoryByPressureLevel(napi_env env,
     if (argc != INTEGER_ONE) {
         WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be one.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(
                 "Parameter error. The number of params must be one.");
         return result;
     }
@@ -7977,7 +7976,7 @@ static bool ParseRemoveVisitedLinksSinceArgs(
             "Parameter error. The type of 'date' must be Date.");
         return false;
     }
-    timeMs = static_cast<int64_t>(datavalue);
+    timeMs = static_cast<int64_t>(dateValue);
     return true;
 }
 
