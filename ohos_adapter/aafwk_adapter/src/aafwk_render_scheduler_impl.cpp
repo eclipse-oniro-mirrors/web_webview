@@ -45,7 +45,7 @@ void AafwkRenderSchedulerImpl::NotifyBrowserFd(
         renderSchedulerHostAdapter_->NotifyBrowser(ipcFd, sharedFd, crashFd, nullptr);
     } else {
         sptr<IBrowser> browserHost = iface_cast<IBrowser>(browser);
-        browserClientAdapter_ = std::make_shared<AafwkBrowserClientAdapterImpl>();
+        browserClientAdapter_ = std::make_shared<AafwkBrowserClientAdapterImpl>(browserHost);
         AafwkBrowserClientAdapterImpl::GetInstance().browserHost_ = browserHost;
         renderSchedulerHostAdapter_->NotifyBrowser(ipcFd, sharedFd, crashFd, browserClientAdapter_);
         VSyncAdapterImpl::GetInstance().SetIsGPUProcess(true);

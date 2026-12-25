@@ -36,6 +36,10 @@ public:
     virtual void DestroyRenderSurface(int32_t surface_id) = 0;
 
     virtual std::string QueryBufferTypeLeak(int32_t surface_id) = 0;
+
+    virtual int64_t AcquireSurfaceLease(uint64_t surfaceId) = 0;
+
+    virtual void ReleaseSurfaceLease(int64_t leaseId) = 0;
 };
 } // namespace OHOS::NWeb
 

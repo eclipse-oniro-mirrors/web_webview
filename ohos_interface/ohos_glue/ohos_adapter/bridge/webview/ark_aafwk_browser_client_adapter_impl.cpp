@@ -69,4 +69,22 @@ ArkWebString ArkAafwkBrowserClientAdapterImpl::QueryBufferTypeLeak(int32_t surfa
     return ArkWebStringClassToStruct(real_->QueryBufferTypeLeak(surface_id));
 }
 
+int64_t ArkAafwkBrowserClientAdapterImpl::AcquireSurfaceLease(uint64_t surfaceId)
+{
+    if (CHECK_SHARED_PTR_IS_NULL(real_)) {
+        WVLOG_E("ArkAafwkBrowserClientAdapterImpl::AcquireSurfaceLease, real_ is null.");
+        return -1;
+    }
+    return real_->AcquireSurfaceLease(surfaceId);
+}
+
+void ArkAafwkBrowserClientAdapterImpl::ReleaseSurfaceLease(int64_t leaseId)
+{
+    if (CHECK_SHARED_PTR_IS_NULL(real_)) {
+        WVLOG_E("ArkAafwkBrowserClientAdapterImpl::ReleaseSurfaceLease, real_ is null.");
+        return;
+    }
+    real_->ReleaseSurfaceLease(leaseId);
+}
+
 } // namespace OHOS::ArkWeb

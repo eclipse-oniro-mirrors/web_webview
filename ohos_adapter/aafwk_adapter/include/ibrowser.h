@@ -59,6 +59,7 @@ public:
         QUERY_BUFFER_TYPE_LEAK = 5,
         UPDATE_DELEGATE_CONTAINER_NODE = 6,
         REGISTER_GPU_SERVICE = 7,
+        ACQUIRE_SURFACE_LEASE = 8,
     };
 };
 

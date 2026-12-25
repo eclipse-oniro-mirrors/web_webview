@@ -49,6 +49,8 @@ private:
 
     int32_t HandlePassSurface(MessageParcel &data, MessageParcel &reply);
 
+    int32_t HandleAcquireSurfaceLease(MessageParcel &data, MessageParcel &reply);
+
     int32_t HandleDestroyRenderSurface(MessageParcel &data, MessageParcel &reply);
 
     int32_t HandleQueryBufferTypeLeak(MessageParcel &data, MessageParcel &reply);

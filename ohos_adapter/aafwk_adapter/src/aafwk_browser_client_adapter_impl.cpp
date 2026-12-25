@@ -15,6 +15,8 @@
 
 #include "aafwk_browser_host_impl.h"
 
+#include <limits>
+#include <utility>
 #include "nweb_log.h"
 #include "graphic_adapter.h"
 #include "ibuffer_consumer_listener.h"
@@ -336,6 +338,64 @@ void AafwkBrowserClientAdapterImpl::PassSurface(int64_t surface_id)
     }
     GetInstance().browserHost_->PassSurface(surface, surface_id);
     return;
+}
+
+int64_t AafwkBrowserClientAdapterImpl::AcquireSurfaceLease(uint64_t surfaceId)
+{
+    auto* utils = SurfaceUtils::GetInstance();
+    auto host = leaseHost_.promote();
+    if (!utils || !host || surfaceId == 0) {
+        return -1;
+    }
+    auto surface = utils->GetSurface(surfaceId);
+    if (!surface) {
+        return -1;
+    }
+    auto producer = surface->GetProducer();
+    auto remote = host->AsObject();
+    MessageParcel data;
+    MessageParcel reply;
+    MessageOption option(MessageOption::TF_SYNC);
+    if (!remote || !producer || !data.WriteInterfaceToken(IBrowser::GetDescriptor()) ||
+        !data.WriteRemoteObject(producer->AsObject()) || !data.WriteUint64(surfaceId)) {
+        return -1;
+    }
+    int32_t ret = remote->SendRequest(static_cast<uint32_t>(IBrowser::Message::ACQUIRE_SURFACE_LEASE),
+        data, reply, option);
+    if (ret == IPC_STUB_UNKNOW_TRANS_ERR) {
+        return 0;
+    }
+    if (ret != NO_ERROR) {
+        WVLOG_E("AcquireSurfaceLease failed, ret=%{public}d", ret);
+        return -1;
+    }
+    auto lease = reply.ReadRemoteObject();
+    if (!lease) {
+        return -1;
+    }
+    std::lock_guard<std::mutex> guard(leaseMutex_);
+    if (lastLeaseId_ == std::numeric_limits<int64_t>::max()) {
+        return -1;
+    }
+    const int64_t token = ++lastLeaseId_;
+    leases_.emplace(token, lease);
+    return token;
+}
+
+void AafwkBrowserClientAdapterImpl::ReleaseSurfaceLease(int64_t leaseId)
+{
+    sptr<IRemoteObject> lease;
+    {
+        std::lock_guard<std::mutex> guard(leaseMutex_);
+        auto it = leases_.find(leaseId);
+        if (it == leases_.end()) {
+            return;
+        }
+        lease = std::move(it->second);
+        leases_.erase(it);
+    }
+    // The last proxy release may re-enter Binder. Keep it outside the lock.
+    lease = nullptr;
 }
 
 void AafwkBrowserClientAdapterImpl::DestroyRenderSurface(int32_t surface_id)

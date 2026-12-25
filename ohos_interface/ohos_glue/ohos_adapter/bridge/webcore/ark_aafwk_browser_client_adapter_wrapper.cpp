@@ -53,4 +53,14 @@ std::string ArkAafwkBrowserClientAdapterWrapper::QueryBufferTypeLeak(int32_t sur
     return result;
 }
 
+int64_t ArkAafwkBrowserClientAdapterWrapper::AcquireSurfaceLease(uint64_t surfaceId)
+{
+    return ctocpp_->AcquireSurfaceLease(surfaceId);
+}
+
+void ArkAafwkBrowserClientAdapterWrapper::ReleaseSurfaceLease(int64_t leaseId)
+{
+    ctocpp_->ReleaseSurfaceLease(leaseId);
+}
+
 } // namespace OHOS::ArkWeb

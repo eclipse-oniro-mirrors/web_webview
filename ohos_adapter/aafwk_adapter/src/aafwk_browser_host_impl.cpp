@@ -16,6 +16,11 @@
 #include "aafwk_browser_host_impl.h"
 
 #include <charconv>
+#include <cinttypes>
+#include <mutex>
+#include <new>
+#include <set>
+#include "ipc_object_stub.h"
 #include "nweb_log.h"
 #include "graphic_adapter.h"
 #include "ibuffer_consumer_listener.h"
@@ -42,6 +47,79 @@ const std::string DELEGATE_NODE_ID = "delegate_node_id";
 const std::string DELEGATE_CONNECT_TO_RENDER = "delegate_connect_to_render";
 const std::string DELEGATE_CONTEXT_TOKEN = "delegate_context_token";
 
+namespace {
+// The browser keeps no permanent strong reference to this object.
+// The last remote reference may go away on a Binder thread.
+class SurfaceLease final : public IPCObjectStub {
+public:
+    explicit SurfaceLease(const sptr<Surface>& surface)
+        : IPCObjectStub(u"ohos.arkweb.SurfaceLease"), surface_(surface) {}
+
+private:
+    const sptr<Surface> surface_;
+};
+
+// Never hold a mutex across producer IPC. Two concurrent creates for the
+// same id could otherwise publish different ProducerSurface instances.
+class ScopedSurfaceRegistration final {
+public:
+    explicit ScopedSurfaceRegistration(uint64_t id) : id_(id)
+    {
+        std::lock_guard<std::mutex> guard(mutex_);
+        acquired_ = pending_.insert(id_).second;
+    }
+
+    ~ScopedSurfaceRegistration()
+    {
+        if (acquired_) {
+            std::lock_guard<std::mutex> guard(mutex_);
+            pending_.erase(id_);
+        }
+    }
+
+    bool Acquired() const { return acquired_; }
+
+private:
+    DISALLOW_COPY_AND_MOVE(ScopedSurfaceRegistration);
+    static inline std::mutex mutex_;
+    static inline std::set<uint64_t> pending_;
+    const uint64_t id_;
+    bool acquired_ = false;
+};
+
+sptr<Surface> ResolveLeaseSurface(const sptr<IRemoteObject>& remote, uint64_t id)
+{
+    auto* utils = SurfaceUtils::GetInstance();
+    if (!utils || !remote || id == 0) {
+        return nullptr;
+    }
+    ScopedSurfaceRegistration registration(id);
+    if (!registration.Acquired()) {
+        return nullptr;
+    }
+
+    auto producer = iface_cast<IBufferProducer>(remote);
+    if (!producer || producer->GetUniqueId() != id) {
+        return nullptr;
+    }
+    auto surface = utils->GetSurface(id);
+    if (surface) {
+        auto existing = surface->GetProducer();
+        if (!existing || existing->AsObject() != remote) {
+            return nullptr;
+        }
+        return surface;
+    }
+
+    // CreateSurfaceAsProducer publishes its own weak entry in SurfaceUtils.
+    surface = Surface::CreateSurfaceAsProducer(producer);
+    if (!surface || surface->GetUniqueId() != id || utils->GetSurface(id) != surface) {
+        return nullptr;
+    }
+    return surface;
+}
+} // namespace
+
 BrowserHost::BrowserHost()
 {
     memberFuncMap_[static_cast<uint32_t>(IBrowser::Message::QUERY_RENDER_SURFACE)] =
@@ -55,6 +133,10 @@ BrowserHost::BrowserHost()
     memberFuncMap_[static_cast<uint32_t>(IBrowser::Message::PASS_SURFACE)] =
         [](BrowserHost* that, MessageParcel &data, MessageParcel &reply) {
             return that->HandlePassSurface(data, reply);
+        };
+    memberFuncMap_[static_cast<uint32_t>(IBrowser::Message::ACQUIRE_SURFACE_LEASE)] =
+        [](BrowserHost* that, MessageParcel &data, MessageParcel &reply) {
+            return that->HandleAcquireSurfaceLease(data, reply);
         };
     memberFuncMap_[static_cast<uint32_t>(IBrowser::Message::DESTROY_RENDER_SURFACE)] =
         [](BrowserHost* that, MessageParcel &data, MessageParcel &reply) {
@@ -156,6 +238,25 @@ int BrowserHost::HandlePassSurface(MessageParcel &data, MessageParcel &reply)
     int64_t surface_id = data.ReadInt64();
     PassSurface(surface, surface_id);
     return 0;
+}
+
+int BrowserHost::HandleAcquireSurfaceLease(MessageParcel &data, MessageParcel &reply)
+{
+    auto remote = data.ReadRemoteObject();
+    uint64_t id = 0;
+    if (!remote || !data.ReadUint64(id) || data.GetReadableBytes() != 0) {
+        return ERR_INVALID_STATE;
+    }
+    auto surface = ResolveLeaseSurface(remote, id);
+    if (!surface) {
+        WVLOG_E("Surface lease rejected, id=%{public}" PRIu64, id);
+        return ERR_INVALID_STATE;
+    }
+    sptr<IRemoteObject> lease = new (std::nothrow) SurfaceLease(surface);
+    if (!lease || !reply.WriteRemoteObject(lease)) {
+        return ERR_INVALID_STATE;
+    }
+    return NO_ERROR;
 }
 
 int BrowserHost::HandleDestroyRenderSurface(MessageParcel &data, MessageParcel &reply)
