@@ -5450,6 +5450,8 @@ napi_value NapiWebviewController::SetAudioMuted(napi_env env, napi_callback_info
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_ONE) {
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            WVLOG_E("errorCode 401, errorMsg: "Parameter error. Incorrect parameter count. Expected: 1, Actual: %zu.",
+                argc);
             NWebError::FormatString("Parameter error. Incorrect parameter count. Expected: 1, Actual: %zu.",
                 argc));
         return result;
@@ -5459,6 +5461,8 @@ napi_value NapiWebviewController::SetAudioMuted(napi_env env, napi_callback_info
     if (!NapiParseUtils::ParseBoolean(env, argv[0], muted)) {
         napi_valuetype valueType = napi_undefined;
         napi_typeof(env, argv[0], &valueType);
+        WVLOG_E("errorCode 401, errorMsg: "Parameter error. Param[0] type mismatch. Expected: boolean, Actual: %d.",
+                valueType);
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
             NWebError::FormatString("Parameter error. Param[0] type mismatch. Expected: boolean, Actual: %d.",
                 valueType));
