@@ -112,7 +112,40 @@ protected:
         if (g_enumItemGetValueShouldFail) {
             return ANI_ERROR;
         }
+        if (!g_enumItemGetValueQueue.empty()) {
+            *result = g_enumItemGetValueQueue.front();
+            g_enumItemGetValueQueue.pop_front();
+            return ANI_OK;
+        }
         *result = g_enumItemGetValueResult;
+        return ANI_OK;
+    }
+
+    static ani_status MockObject_GetFieldByName_Int(ani_env* env, ani_object object, const char* name,
+                                                    ani_int* result)
+    {
+        if (gObjectGetFieldByNameIntShouldFail || gObjectGetFieldByNameIntQueue.empty()) {
+            return ANI_ERROR;
+        }
+        *result = gObjectGetFieldByNameIntQueue.front();
+        gObjectGetFieldByNameIntQueue.pop_front();
+        return ANI_OK;
+    }
+
+    // Emulates the strict field typing of the ani runtime: the ref getter
+    // returns ANI_INVALID_TYPE on int-declared primitive fields (regression
+    // guard for the device permission select() failure).
+    static ani_status MockObject_GetFieldByName_Ref(ani_env* env, ani_object object, const char* name,
+                                                    ani_ref* result)
+    {
+        if (name != nullptr && (strcmp(name, "vendorId") == 0 || strcmp(name, "productId") == 0)) {
+            return ANI_INVALID_TYPE;
+        }
+        if (name != nullptr && strcmp(name, "incognito") == 0) {
+            // The args object carries no incognito in these tests.
+            return ANI_NOT_FOUND;
+        }
+        *result = GetMockObject(POOL_INDEX_STRING);
         return ANI_OK;
     }
 
@@ -171,6 +204,8 @@ protected:
         VT_STRING_NEW_UTF8 = 47,                      // String_NewUTF8 offset
         VT_ENUM_GET_ENUM_ITEM_BY_INDEX = 86,          // Enum_GetEnumItemByIndex offset
         VT_ENUMITEM_GET_VALUE_INT = 88,               // EnumItem_GetValue_Int offset
+        VT_OBJECT_GET_FIELD_BY_NAME_INT = 268,        // Object_GetFieldByName_Int offset
+        VT_OBJECT_GET_FIELD_BY_NAME_REF = 272,        // Object_GetFieldByName_Ref offset
         VT_OBJECT_SET_PROPERTY_BY_NAME_DOUBLE = 298,  // Object_SetPropertyByName_Double offset
         VT_OBJECT_SET_PROPERTY_BY_NAME_REF = 299,     // Object_SetPropertyByName_Ref offset
         // Attention:Object_CallMethodByName_Int(342) is variadic function, mock cause segfault
@@ -211,6 +246,9 @@ protected:
     static bool g_promiseNewShouldFail;
     static bool g_enumItemGetValueShouldFail;
     static ani_int g_enumItemGetValueResult;
+    static std::deque<ani_int> g_enumItemGetValueQueue;
+    static bool gObjectGetFieldByNameIntShouldFail;
+    static std::deque<ani_int> gObjectGetFieldByNameIntQueue;
     static bool g_createArrayBufferShouldFail;
     static bool g_objectCallMethodShouldFail;
     static ani_int g_objectCallMethodResult;
@@ -252,6 +290,8 @@ protected:
             g_fakeVtable[VT_STRING_NEW_UTF8] = (void*)MockString_NewUTF8;
             g_fakeVtable[VT_ENUM_GET_ENUM_ITEM_BY_INDEX] = (void*)MockEnum_GetEnumItemByIndex;
             g_fakeVtable[VT_ENUMITEM_GET_VALUE_INT] = (void*)MockEnumItem_GetValue_Int;
+            g_fakeVtable[VT_OBJECT_GET_FIELD_BY_NAME_INT] = (void*)MockObject_GetFieldByName_Int;
+            g_fakeVtable[VT_OBJECT_GET_FIELD_BY_NAME_REF] = (void*)MockObject_GetFieldByName_Ref;
             g_fakeVtable[VT_OBJECT_SET_PROPERTY_BY_NAME_DOUBLE] = (void*)MockObject_SetPropertyByName_Double;
             g_fakeVtable[VT_OBJECT_SET_PROPERTY_BY_NAME_REF] = (void*)MockObject_SetPropertyByName_Ref;
             g_fakeVtable[VT_CREATE_ARRAY_BUFFER] = (void*)MockCreateArrayBuffer;
@@ -282,6 +322,9 @@ protected:
         g_promiseNewShouldFail = false;
         g_enumItemGetValueShouldFail = false;
         g_enumItemGetValueResult = 0;
+        g_enumItemGetValueQueue.clear();
+        gObjectGetFieldByNameIntShouldFail = false;
+        gObjectGetFieldByNameIntQueue.clear();
         g_createArrayBufferShouldFail = false;
         g_objectCallMethodShouldFail = false;
         g_objectCallMethodResult = 0;
@@ -322,6 +365,14 @@ protected:
         return OHOS::NWeb::AniBusinessError::g_lastErrorCode;
     }
 
+    // Asserts the last thrown business error code and resets the mock state.
+    void ExpectDevicePermError(int32_t code)
+    {
+        EXPECT_TRUE(WasErrorThrown());
+        EXPECT_EQ(GetLastErrorCode(), code);
+        OHOS::NWeb::AniBusinessError::Reset();
+    }
+
     void SetControllerInitialized(bool initialized)
     {
         if (testController_) {
@@ -340,6 +391,9 @@ ani_boolean AniWebviewControllerTest::g_referenceIsUndefinedResult = ANI_FALSE;
 bool AniWebviewControllerTest::g_promiseNewShouldFail = false;
 bool AniWebviewControllerTest::g_enumItemGetValueShouldFail = false;
 ani_int AniWebviewControllerTest::g_enumItemGetValueResult = 0;
+std::deque<ani_int> AniWebviewControllerTest::g_enumItemGetValueQueue;
+bool AniWebviewControllerTest::gObjectGetFieldByNameIntShouldFail = false;
+std::deque<ani_int> AniWebviewControllerTest::gObjectGetFieldByNameIntQueue;
 bool AniWebviewControllerTest::g_createArrayBufferShouldFail = false;
 char AniWebviewControllerTest::g_mockObjectPool[AniWebviewControllerTest::MOCK_POOL_SIZE] = {0};
 bool AniWebviewControllerTest::g_objectCallMethodShouldFail = false;
@@ -356,6 +410,7 @@ ani_boolean AniWebviewControllerTest::g_referenceIsNullResult = ANI_FALSE;
 using OHOS::NWeb::OnActive;
 using OHOS::NWeb::OnInactive;
 using OHOS::NWebError::INIT_ERROR;
+using OHOS::NWebError::INVALID_ORIGIN;
 using OHOS::NWeb::SetWebSiteConfigCallback;
 using OHOS::NWeb::SetGlobalWebSiteConfigCallback;
 using OHOS::NWeb::GetWebId;
@@ -2941,3 +2996,226 @@ TEST_F(AniWebviewControllerTest, SetGlobalWebSiteConfigCallback_ErrorScenarios)
     EXPECT_FALSE(WasErrorThrown());
 }
 
+
+// Device permission test constants (avoid magic numbers).
+constexpr ani_int DEVICE_PERM_TEST_VENDOR_ID = 1;
+constexpr ani_int DEVICE_PERM_TEST_PRODUCT_ID = 2;
+constexpr ani_int DEVICE_PERM_TEST_INVALID_ENUM_VALUE = 99;
+
+/**
+ * @tc.name: StsWebDevicePermissionInit_EnvIsNull
+ * @tc.desc: Sts device permission Init functions with a null env return ANI_ERROR.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+TEST_F(AniWebviewControllerTest, StsWebDevicePermissionInit_EnvIsNull)
+{
+    EXPECT_EQ(OHOS::NWeb::StsWebDevicePermissionDelegateInit(nullptr), ANI_ERROR);
+    EXPECT_EQ(OHOS::NWeb::StsWebDevicePermissionRequestInit(nullptr), ANI_ERROR);
+    EXPECT_EQ(OHOS::NWeb::StsWebDevicePermissionQueryInit(nullptr), ANI_ERROR);
+}
+
+/**
+ * @tc.name: SetDevicePermissionDelegate_ErrorScenarios
+ * @tc.desc: SetDevicePermissionDelegate throws 401 for a null delegate and 17100001 for
+ *           null/uninitialized controllers.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+TEST_F(AniWebviewControllerTest, SetDevicePermissionDelegate_ErrorScenarios)
+{
+    ani_object controller = reinterpret_cast<ani_object>(testController_);
+    ani_object delegateObj = GetMockObject(POOL_INDEX_CALLBACK);
+    ani_env* env = CreateMockAniEnv();
+
+    // delegate is null
+    OHOS::NWeb::SetDevicePermissionDelegate(env, controller, nullptr);
+    ExpectDevicePermError(PARAM_CHECK_ERROR);
+
+    // controller is nullptr
+    OHOS::NWeb::AniParseUtils::g_testControllerPtr = nullptr;
+    OHOS::NWeb::SetDevicePermissionDelegate(env, GetMockObject(POOL_INDEX_NULL_CONTROLLER), delegateObj);
+    ExpectDevicePermError(INIT_ERROR);
+    OHOS::NWeb::AniParseUtils::g_testControllerPtr = testController_;
+
+    // controller not initialized
+    SetControllerInitialized(false);
+    OHOS::NWeb::SetDevicePermissionDelegate(env, controller, delegateObj);
+    ExpectDevicePermError(INIT_ERROR);
+    SetControllerInitialized(true);
+}
+
+/**
+ * @tc.name: RevokeDevicePermissionsIncognito_ErrorScenarios
+ * @tc.desc: RevokeDevicePermissionsIncognito throws 401 for invalid hardwareType values,
+ *           17100001 for an uninitialized controller, and returns silently without an engine.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+TEST_F(AniWebviewControllerTest, RevokeDevicePermissionsIncognito_ErrorScenarios)
+{
+    ani_object controller = reinterpret_cast<ani_object>(testController_);
+    ani_enum_item hwType = reinterpret_cast<ani_enum_item>(GetMockObject(POOL_INDEX_ENUM_ITEM));
+    ani_env* env = CreateMockAniEnv();
+
+    // hardwareType is null
+    OHOS::NWeb::RevokeDevicePermissionsIncognito(env, controller, nullptr, nullptr);
+    ExpectDevicePermError(PARAM_CHECK_ERROR);
+
+    // hardwareType is undefined
+    g_referenceIsUndefinedResult = ANI_TRUE;
+    OHOS::NWeb::RevokeDevicePermissionsIncognito(env, controller, hwType, nullptr);
+    ExpectDevicePermError(PARAM_CHECK_ERROR);
+    g_referenceIsUndefinedResult = ANI_FALSE;
+
+    // hardwareType out of range
+    g_enumItemGetValueResult = DEVICE_PERM_TEST_INVALID_ENUM_VALUE;
+    OHOS::NWeb::RevokeDevicePermissionsIncognito(env, controller, hwType, nullptr);
+    ExpectDevicePermError(PARAM_CHECK_ERROR);
+    g_enumItemGetValueResult = 0;
+
+    // controller not initialized
+    SetControllerInitialized(false);
+    OHOS::NWeb::RevokeDevicePermissionsIncognito(env, controller, hwType, nullptr);
+    ExpectDevicePermError(INIT_ERROR);
+    SetControllerInitialized(true);
+
+    // valid hardwareType with no NWeb engine: returns silently
+    OHOS::NWeb::RevokeDevicePermissionsIncognito(env, controller, hwType, nullptr);
+    EXPECT_FALSE(WasErrorThrown());
+}
+
+/**
+ * @tc.name: RevokeDevicePermissionsForOrigin_ErrorScenarios
+ * @tc.desc: RevokeDevicePermissionsForOrigin throws 401 when the origin is not a string and
+ *           17100011 for an over-long origin.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+TEST_F(AniWebviewControllerTest, RevokeDevicePermissionsForOrigin_ErrorScenarios)
+{
+    ani_object controller = reinterpret_cast<ani_object>(testController_);
+    ani_enum_item hwType = reinterpret_cast<ani_enum_item>(GetMockObject(POOL_INDEX_ENUM_ITEM));
+    ani_string origin = reinterpret_cast<ani_string>(GetMockObject(POOL_INDEX_STRING));
+    ani_env* env = CreateMockAniEnv();
+
+    // origin is not a string
+    OHOS::NWeb::AniParseUtils::g_parseStringResult = false;
+    OHOS::NWeb::RevokeDevicePermissionsForOrigin(env, controller, hwType, origin, nullptr);
+    ExpectDevicePermError(PARAM_CHECK_ERROR);
+    OHOS::NWeb::AniParseUtils::g_parseStringResult = true;
+
+    // origin exceeds the 512-character limit
+    OHOS::NWeb::AniParseUtils::g_parseStringValue =
+        std::string(OHOS::NWeb::DEVICE_PERM_MAX_ORIGIN_LENGTH + 1, 'a');
+    OHOS::NWeb::RevokeDevicePermissionsForOrigin(env, controller, hwType, origin, nullptr);
+    ExpectDevicePermError(INVALID_ORIGIN);
+    OHOS::NWeb::AniParseUtils::g_parseStringValue = "";
+}
+
+/**
+ * @tc.name: SetDeviceGuardPolicy_ErrorScenarios
+ * @tc.desc: SetDeviceGuardPolicy throws 401 for a null/out-of-range policy, 17100011 for an
+ *           over-long origin, and 17100001 for an uninitialized controller.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+TEST_F(AniWebviewControllerTest, SetDeviceGuardPolicy_ErrorScenarios)
+{
+    ani_object controller = reinterpret_cast<ani_object>(testController_);
+    ani_enum_item hwType = reinterpret_cast<ani_enum_item>(GetMockObject(POOL_INDEX_ENUM_ITEM));
+    ani_enum_item policy = reinterpret_cast<ani_enum_item>(GetMockObject(POOL_INDEX_ENUM_ITEM));
+    ani_object argsObj = GetMockObject(POOL_INDEX_CALLBACK);
+    ani_env* env = CreateMockAniEnv();
+
+    // policy is null
+    OHOS::NWeb::SetDeviceGuardPolicyInner(env, controller, hwType, nullptr, argsObj);
+    ExpectDevicePermError(PARAM_CHECK_ERROR);
+
+    // policy out of range: hardwareType USB(0) first, invalid policy second
+    g_enumItemGetValueQueue.push_back(0);
+    g_enumItemGetValueQueue.push_back(DEVICE_PERM_TEST_INVALID_ENUM_VALUE);
+    OHOS::NWeb::SetDeviceGuardPolicyInner(env, controller, hwType, policy, argsObj);
+    ExpectDevicePermError(PARAM_CHECK_ERROR);
+
+    // origin exceeds the 512-character limit
+    OHOS::NWeb::AniParseUtils::g_parseStringValue =
+        std::string(OHOS::NWeb::DEVICE_PERM_MAX_ORIGIN_LENGTH + 1, 'a');
+    OHOS::NWeb::SetDeviceGuardPolicyInner(env, controller, hwType, policy, argsObj);
+    ExpectDevicePermError(INVALID_ORIGIN);
+    OHOS::NWeb::AniParseUtils::g_parseStringValue = "";
+
+    // controller not initialized
+    SetControllerInitialized(false);
+    OHOS::NWeb::SetDeviceGuardPolicyInner(env, controller, hwType, policy, argsObj);
+    ExpectDevicePermError(INIT_ERROR);
+    SetControllerInitialized(true);
+}
+
+/**
+ * @tc.name: GetDeviceGuardPolicy_ErrorScenarios
+ * @tc.desc: GetDeviceGuardPolicy throws 401 for an invalid hardwareType and returns a null
+ *           result without throwing when no NWeb engine exists.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+TEST_F(AniWebviewControllerTest, GetDeviceGuardPolicy_ErrorScenarios)
+{
+    ani_object controller = reinterpret_cast<ani_object>(testController_);
+    ani_enum_item hwType = reinterpret_cast<ani_enum_item>(GetMockObject(POOL_INDEX_ENUM_ITEM));
+    ani_env* env = CreateMockAniEnv();
+
+    // hardwareType out of range
+    g_enumItemGetValueResult = DEVICE_PERM_TEST_INVALID_ENUM_VALUE;
+    ani_enum_item result = OHOS::NWeb::GetDeviceGuardPolicy(env, controller, hwType, nullptr, nullptr);
+    ExpectDevicePermError(PARAM_CHECK_ERROR);
+    EXPECT_EQ(result, nullptr);
+    g_enumItemGetValueResult = 0;
+
+    // valid hardwareType with no NWeb engine: returns a null result without throwing
+    result = OHOS::NWeb::GetDeviceGuardPolicy(env, controller, hwType, nullptr, nullptr);
+    EXPECT_FALSE(WasErrorThrown());
+    EXPECT_EQ(result, nullptr);
+}
+
+/**
+ * @tc.name: AniDevicePerm_ParseDeviceIdentifier_Checks
+ * @tc.desc: Parses int-declared vendorId/productId fields via the typed getter (regression:
+ *           the ref getter returns ANI_INVALID_TYPE on i32 fields, which made select()
+ *           silently fail); rejects invalid ids and over-long device keys.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+TEST_F(AniWebviewControllerTest, AniDevicePerm_ParseDeviceIdentifier_Checks)
+{
+    ani_env* env = CreateMockAniEnv();
+    ani_object deviceObj = GetMockObject(POOL_INDEX_CALLBACK);
+    OHOS::NWeb::WebDeviceIdentifierAni device;
+
+    // valid identifier: vendorId/productId via the typed int getter
+    OHOS::NWeb::AniParseUtils::g_parseStringValue = "test_key";
+    gObjectGetFieldByNameIntQueue.push_back(DEVICE_PERM_TEST_VENDOR_ID);
+    gObjectGetFieldByNameIntQueue.push_back(DEVICE_PERM_TEST_PRODUCT_ID);
+    EXPECT_TRUE(OHOS::NWeb::AniDevicePerm_ParseDeviceIdentifier(env, deviceObj, device));
+    EXPECT_EQ(device.vendorId, DEVICE_PERM_TEST_VENDOR_ID);
+    EXPECT_EQ(device.productId, DEVICE_PERM_TEST_PRODUCT_ID);
+    EXPECT_EQ(device.deviceKey, "test_key");
+
+    // int-field getter fails
+    gObjectGetFieldByNameIntShouldFail = true;
+    EXPECT_FALSE(OHOS::NWeb::AniDevicePerm_ParseDeviceIdentifier(env, deviceObj, device));
+    gObjectGetFieldByNameIntShouldFail = false;
+
+    // ids out of range
+    gObjectGetFieldByNameIntQueue.push_back(-1);
+    gObjectGetFieldByNameIntQueue.push_back(DEVICE_PERM_TEST_PRODUCT_ID);
+    EXPECT_FALSE(OHOS::NWeb::AniDevicePerm_ParseDeviceIdentifier(env, deviceObj, device));
+
+    // deviceKey exceeds the 256-character limit
+    gObjectGetFieldByNameIntQueue.push_back(DEVICE_PERM_TEST_VENDOR_ID);
+    gObjectGetFieldByNameIntQueue.push_back(DEVICE_PERM_TEST_PRODUCT_ID);
+    OHOS::NWeb::AniParseUtils::g_parseStringValue =
+        std::string(OHOS::NWeb::DEVICE_PERM_MAX_DEVICE_KEY_LENGTH + 1, 'a');
+    EXPECT_FALSE(OHOS::NWeb::AniDevicePerm_ParseDeviceIdentifier(env, deviceObj, device));
+    OHOS::NWeb::AniParseUtils::g_parseStringValue = "";
+}
