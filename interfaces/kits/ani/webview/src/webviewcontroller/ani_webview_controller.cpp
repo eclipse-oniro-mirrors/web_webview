@@ -4477,7 +4477,8 @@ void SetGlobalWebSiteConfigCallback(ani_env* env, ani_object object, ani_fn_obje
 static void AvoidVisibleViewportBottom(ani_env* env, ani_object object, ani_int avoidHeight)
 {
     if (IS_CALLING_FROM_M114()) {
-        WVLOG_E("errorCode 801, errorMsg: Capability not supported because the M114 engine version does not support this feature.");
+        WVLOG_E("errorCode 801, errorMsg: Capability not supported because "
+            "the M114 engine version does not support this feature.");
         AniBusinessError::ThrowError(env, CAPABILITY_NOT_SUPPORTED_ERROR,
             "Capability not supported because the M114 engine version does not support this feature.");
         return;
