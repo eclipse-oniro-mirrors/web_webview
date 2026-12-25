@@ -7960,6 +7960,27 @@ napi_value NapiWebviewController::RemoveAllCache(napi_env env, napi_callback_inf
     return result;
 }
 
+static bool ParseRemoveVisitedLinksSinceArgs(
+    napi_env env, size_t argc, napi_value* argv, int64_t& timeMs)
+{
+    if (argc != INTEGER_ONE && argc != INTEGER_TWO) {
+        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be one or two.");
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            "Parameter error. The number of params must be one or two.");
+        return false;
+    }
+
+    double dateValue = 0.0;
+    if (napi_get_date_value(env, argv[0], &dateValue) != napi_ok) {
+        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'date' must be Date.");
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            "Parameter error. The type of 'date' must be Date.");
+        return false;
+    }
+    timeMs = static_cast<int64_t>(datavalue);
+    return true;
+}
+
 napi_value NapiWebviewController::RemoveVisitedLinksSince(napi_env env, napi_callback_info info)
 {
     WVLOG_D("RemoveVisitedLinksSince start");
@@ -7969,21 +7990,11 @@ napi_value NapiWebviewController::RemoveVisitedLinksSince(napi_env env, napi_cal
     napi_value argv[INTEGER_TWO] = { 0 };
     napi_get_undefined(env, &result);
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
-    if (argc != INTEGER_ONE && argc != INTEGER_TWO) {
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The number of params must be one or two.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            "Parameter error. The number of params must be one or two.");
-        return result;
-    }
 
-    double dateValue = 0.0;
-    if (napi_get_date_value(env, argv[0], &dateValue) != napi_ok) {
-        WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'date' must be Date.");
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            "Parameter error. The type of 'date' must be Date.");
+    int64_t timeMs = 0;
+    if(!ParseRemoveVisitedLinksSinceArgs(env, argc, argv, timeMs)) {
         return result;
     }
-    int64_t timeMs = static_cast<int64_t>(dateValue);
 
     if (!NWebHelper::Instance().HasLoadWebEngine()) {
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
