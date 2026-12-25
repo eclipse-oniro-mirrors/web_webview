@@ -7975,7 +7975,6 @@ napi_value NapiWebviewController::RemoveVisitedLinksSince(napi_env env, napi_cal
             "Parameter error. The number of params must be one or two.");
         return result;
     }
-
     double dateValue = 0.0;
     if (napi_get_date_value(env, argv[0], &dateValue) != napi_ok) {
         WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'date' must be Date.");
@@ -7984,12 +7983,10 @@ napi_value NapiWebviewController::RemoveVisitedLinksSince(napi_env env, napi_cal
         return result;
     }
     int64_t timeMs = static_cast<int64_t>(dateValue);
-
     if (!NWebHelper::Instance().HasLoadWebEngine()) {
         BusinessError::ThrowErrorByErrcode(env, INIT_ERROR);
         return result;
     }
-
     if (argc == INTEGER_TWO) {
         napi_valuetype callbackType = napi_null;
         napi_typeof(env, argv[INTEGER_ONE], &callbackType);
@@ -8007,7 +8004,6 @@ napi_value NapiWebviewController::RemoveVisitedLinksSince(napi_env env, napi_cal
         }
         return result;
     }
-
     napi_deferred deferred = nullptr;
     napi_value promise = nullptr;
     napi_create_promise(env, &deferred, &promise);
