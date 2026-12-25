@@ -438,4 +438,15 @@ int HiSysEventAdapterImpl::WriteMixedTypes(const std::string& eventName, EventTy
 {
     return ForwardToHiSysEvent(eventName, type, data);
 }
+
+int HiSysEventAdapterImpl::WriteMixedTypes(const std::string& eventName, EventType type,
+    const std::tuple<const std::string, const std::string, const std::string, const int32_t,
+                     const std::string, const int32_t, const std::string, const std::string,
+                     const std::string, const std::string, const std::string, const std::string,
+                     const std::string, const std::string, const std::string, const std::string,
+                     const std::string, const std::string, const std::string, const std::string,
+                     const std::string, const std::string>& data)
+{
+    return ForwardToHiSysEvent(eventName, type, data);
+}
 } // namespace OHOS::NWeb

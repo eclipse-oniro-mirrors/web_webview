@@ -407,4 +407,72 @@ HWTEST(HiViewDFXAdapterTest, NormalScene_10, TestSize.Level1)
         eventName2, HiSysEventAdapter::EventType::STATISTIC, data);
     EXPECT_EQ(ret, 0);
 }
+
+/**
+ * @tc.name: NormalScene_11.
+ * @tc.desc: test URL-bearing OOM snapshot report with rawheap timestamp in WriteMixedTypes.
+ * @tc.type: FUNC.
+ * @tc.require:
+ */
+HWTEST(HiViewDFXAdapterTest, NormalScene_11, TestSize.Level1)
+{
+    const std::tuple<const std::string, const std::string, const std::string, const int32_t,
+        const std::string, const int32_t, const std::string, const std::string,
+        const std::string, const std::string, const std::string, const std::string,
+        const std::string, const std::string, const std::string, const std::string,
+        const std::string, const std::string, const std::string, const std::string,
+        const std::string, const std::string> data(
+        "TYPE", "V8_JS_MEM_LEAK", "PID", 1234, "TID", 1235, "RSS", "5678",
+        "PSS", "1245", "JS_HEAP_TOTAL", "2048", "JS_HEAP_USED", "1024",
+        "GPU_MEM", "0", "URL", "https://test", "EVENT_CONFIG", "",
+        "RAWHEAP_TIMESTAMP", "1766560000000");
+    int ret = OhosAdapterHelper::GetInstance().GetHiSysEventAdapterInstance().WriteMixedTypes(
+        "PAGE_MEM_LEAK", HiSysEventAdapter::EventType::STATISTIC, data);
+    EXPECT_EQ(ret, 0);
+}
+
+/**
+ * @tc.name: NormalScene_12.
+ * @tc.desc: test release OOM snapshot report with rawheap timestamp in WriteMixedTypes.
+ * @tc.type: FUNC.
+ * @tc.require:
+ */
+HWTEST(HiViewDFXAdapterTest, NormalScene_12, TestSize.Level1)
+{
+    const std::tuple<const std::string, const std::string, const std::string, const int32_t,
+        const std::string, const int32_t, const std::string, const std::string,
+        const std::string, const std::string, const std::string, const std::string,
+        const std::string, const std::string, const std::string, const std::string,
+        const std::string, const std::string, const std::string, const std::string,
+        const std::string, const std::string> data(
+        "TYPE", "V8_JS_MEM_LEAK", "PID", 1234, "TID", 1235, "RSS", "5678",
+        "PSS", "1245", "JS_HEAP_TOTAL", "2048", "JS_HEAP_USED", "1024",
+        "GPU_MEM", "0", "EVENT_CONFIG", "",
+        "RAWHEAP_TIMESTAMP", "1766560000000", "", "");
+    int ret = OhosAdapterHelper::GetInstance().GetHiSysEventAdapterInstance().WriteMixedTypes(
+        "PAGE_MEM_LEAK", HiSysEventAdapter::EventType::STATISTIC, data);
+    EXPECT_EQ(ret, 0);
+}
+
+/**
+ * @tc.name: NormalScene_13.
+ * @tc.desc: test legacy ten-pair WriteMixedTypes remains compatible.
+ * @tc.type: FUNC.
+ * @tc.require:
+ */
+HWTEST(HiViewDFXAdapterTest, NormalScene_13, TestSize.Level1)
+{
+    const std::tuple<const std::string, const std::string, const std::string, const int32_t,
+        const std::string, const int32_t, const std::string, const std::string,
+        const std::string, const std::string, const std::string, const std::string,
+        const std::string, const std::string, const std::string, const std::string,
+        const std::string, const std::string, const std::string, const std::string> data(
+        "TYPE", "V8_JS_MEM_LEAK", "PID", 1234, "TID", 1235, "RSS", "5678",
+        "PSS", "1245", "JS_HEAP_TOTAL", "2048", "JS_HEAP_USED", "1024",
+        "GPU_MEM", "0", "URL", "https://test", "EVENT_CONFIG", "");
+    int ret = OhosAdapterHelper::GetInstance().GetHiSysEventAdapterInstance().WriteMixedTypes(
+        "PAGE_MEM_LEAK", HiSysEventAdapter::EventType::STATISTIC, data);
+    EXPECT_EQ(ret, 0);
+}
+
 } // namespace OHOS::NWeb

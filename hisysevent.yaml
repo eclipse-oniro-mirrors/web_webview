@@ -173,6 +173,7 @@ PAGE_MEM_LEAK:
   JS_HEAP_USED: {type: STRING, desc: used js heap memory}
   GPU_MEM: {type: STRING, desc: gpu memory userd by renderer single process}
   URL: {type: STRING, desc: url}
+  RAWHEAP_TIMESTAMP: {type: STRING, desc: Millisecond timestamp from the rawheap filename or 0 if unconfirmed}
 
 PROCESS_CRASH:
   __BASE: {type: FAULT, level: MINOR, desc: process crash, preserve: true}
