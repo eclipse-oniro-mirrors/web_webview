@@ -4481,7 +4481,7 @@ static void AvoidVisibleViewportBottom(ani_env* env, ani_object object, ani_int 
         AniBusinessError::ThrowError(env, CAPABILITY_NOT_SUPPORTED_ERROR,
             "Capability not supported because the M114 engine version does not support this feature.");
         return;
-    } 
+    }
     if (env == nullptr) {
         WVLOG_E("env is nullptr");
         return;
