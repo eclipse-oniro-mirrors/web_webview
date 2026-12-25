@@ -8549,7 +8549,8 @@ napi_value NapiWebviewController::ClearBlanklessLoadingCache(napi_env env, napi_
 napi_value NapiWebviewController::AvoidVisibleViewportBottom(napi_env env, napi_callback_info info)
 {
     if (IS_CALLING_FROM_M114()) {
-        WVLOG_E("errorCode 801, errorMsg: Capability not supported because the M114 engine version does not support this feature.");
+        WVLOG_E("errorCode 801, errorMsg: Capability not supported because "
+            "the M114 engine version does not support this feature.");
         BusinessError::ThrowErrorByErrcode(env, CAPABILITY_NOT_SUPPORTED_ERROR,
             "Capability not supported because the M114 engine version does not support this feature.");
         return nullptr;
