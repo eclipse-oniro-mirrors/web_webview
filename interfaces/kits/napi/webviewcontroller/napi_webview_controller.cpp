@@ -7340,15 +7340,19 @@ napi_value NapiWebviewController::SetRenderProcessMode(
     NAPI_CALL(env, napi_get_undefined(env, &result));
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_ONE) {
+        WVLOG_E("errorCode 401, errorMessage: Parameter error."
+            "The number of params must be one.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            "BusinessError 401: Parameter error. The number of params must be one.");
+            "Parameter error. The number of params must be one.");
         return result;
     }
 
     int32_t mode = 0;
     if (!NapiParseUtils::ParseInt32(env, argv[INTEGER_ZERO], mode)) {
+        WVLOG_E("errorCode 401, errorMessage: Parameter error."
+            "The type of 'mode' must be int.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            "BusinessError 401: Parameter error. The type of 'mode' must be int.");
+            "Parameter error. the type of 'mode' must be int.");
         return result;
     }
 

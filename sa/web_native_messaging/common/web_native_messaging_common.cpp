@@ -20,7 +20,8 @@ namespace {
 constexpr int32_t JS_PERMISSION_ERROR = 201;
 constexpr int32_t JS_CONTEXT_NOT_EXIST = 16000011;
 constexpr int32_t JS_INTERNAL_ERROR = 16000050;
-const std::string JS_PERMISSION_ERROR_MSG = "Permission denied.";
+const std::string JS_PERMISSION_ERROR_MSG =
+    "Permission verification failed. The application does not have the permission required to call the API.";
 const std::string JS_CONTEXT_NOT_EXIST_MSG = "This connection is not exist.";
 const std::string JS_INTERNAL_ERROR_MSG = "Internal error, code is ";
 }
