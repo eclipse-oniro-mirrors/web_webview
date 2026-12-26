@@ -2116,18 +2116,27 @@ public:
  */
 HWTEST_F(NWebHelperRemoveVisitedLinksTest, NWebHelperRemoveVisitedLinksTest_LoadFailWithCallback_001, TestSize.Level1)
 {
-    auto savedEngine = NWebHelper::Instance().nwebEngine_;
-    bool savedInitFlag = NWebHelper::Instance().initFlag_;
-    NWebHelper::Instance().nwebEngine_ = nullptr;
-    NWebHelper::Instance().initFlag_ = false;
     auto callback = std::make_shared<NWebRemoveVisitedLinksCallbackTestImpl>();
     ASSERT_NE(callback, nullptr);
+    auto savedEngine = NWebHelper::Instance().nwebEngine_;
+    bool savedInitFlag = NWebHelper::Instance().initFlag_;
+    auto savedBundlePath = NWebHelper::Instance().bundlePath_;
+    auto savedContext = g_applicationContext;
+    NWebHelper::Instance().nwebEngine_ = nullptr;
+    NWebHelper::Instance().initFlag_ = false;
+    NWebHelper::Instance().bundlePath_.clear();
+    g_applicationContext.reset();
+
     EXPECT_FALSE(callback->IsCompleted());
     NWebHelper::Instance().RemoveVisitedLinksSince(1000, callback);
     EXPECT_TRUE(callback->IsCompleted());
     EXPECT_EQ(NWebHelper::Instance().nwebEngine_, nullptr);
+    EXPECT_FALSE(NWebHelper::Instance().initFlag_);
+
     NWebHelper::Instance().nwebEngine_ = savedEngine;
     NWebHelper::Instance().initFlag_ = savedInitFlag;
+    NWebHelper::Instance().bundlePath_ = savedBundlePath;
+    g_applicationContext = savedContext;
 }
 
 /**
@@ -2140,16 +2149,21 @@ HWTEST_F(NWebHelperRemoveVisitedLinksTest,
 {
     auto savedEngine = NWebHelper::Instance().nwebEngine_;
     bool savedInitFlag = NWebHelper::Instance().initFlag_;
+    auto savedBundlePath = NWebHelper::Instance().bundlePath_;
+    auto savedContext = g_applicationContext;
     NWebHelper::Instance().nwebEngine_ = nullptr;
     NWebHelper::Instance().initFlag_ = false;
-    auto callback = std::make_shared<NWebRemoveVisitedLinksCallbackTestImpl>();
-    ASSERT_NE(callback, nullptr);
+    NWebHelper::Instance().bundlePath_.clear();
+    g_applicationContext.reset();
+
     NWebHelper::Instance().RemoveVisitedLinksSince(2000, nullptr);
-    EXPECT_FALSE(callback->IsCompleted());
     EXPECT_EQ(NWebHelper::Instance().nwebEngine_, nullptr);
     EXPECT_FALSE(NWebHelper::Instance().initFlag_);
+
     NWebHelper::Instance().nwebEngine_ = savedEngine;
     NWebHelper::Instance().initFlag_ = savedInitFlag;
+    NWebHelper::Instance().bundlePath_ = savedBundlePath;
+    g_applicationContext = savedContext;
 }
 
 /**

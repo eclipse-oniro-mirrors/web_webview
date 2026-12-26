@@ -2536,11 +2536,6 @@ static ani_object RemoveVisitedLinksSincePromise(ani_env *env, ani_object object
         return nullptr;
     }
 
-    if (!NWebHelper::Instance().HasLoadWebEngine()) {
-        AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
-        return nullptr;
-    }
-
     ani_resolver resolver {};
     ani_object promise {};
     ani_status status = env->Promise_New(&resolver, &promise);
