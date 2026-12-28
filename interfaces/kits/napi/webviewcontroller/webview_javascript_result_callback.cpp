@@ -302,6 +302,13 @@ napi_value CallbackFunctionForH5(napi_env env, napi_callback_info info)
     return h5CallBackResult;
 }
 
+void FinalizeH5Bundle(napi_env env, void* data, void* hint)
+{
+    (void)env;
+    (void)hint;
+    delete reinterpret_cast<OHOS::NWeb::WebviewJavaScriptResultCallBack::H5Bundle*>(data);
+}
+
 napi_value CreateFunctionForH5(napi_env env, const WebviewJavaScriptResultCallBack::H5Bundle& bundleInfo)
 {
     // Create a bundle.
@@ -315,11 +322,22 @@ napi_value CreateFunctionForH5(napi_env env, const WebviewJavaScriptResultCallBa
     napi_value func = nullptr;
     napi_status s = napi_ok;
     s = napi_create_function(env, bundleInfo.funcName.c_str(), bundleInfo.funcName.size(),
-        CallbackFunctionForH5, bundle.release(), &func);
+        CallbackFunctionForH5, bundle.get(), &func);
     if (s != napi_ok) {
         WVLOG_E("CreateFunctionForH5 napi api call fail");
         return nullptr;
     }
+    s = napi_add_finalizer(env, func, bundle.get(), FinalizeH5Bundle, nullptr, nullptr);
+    if (s != napi_ok) {
+        // 'func' already holds the bundle as its callback data and there is no NAPI way to
+        // destroy it. The caller never receives 'func' (nullptr returned), so it stays
+        // unreachable; accept a bounded leak here rather than freeing the bundle and
+        // leaving 'func' with a dangling data pointer.
+        WVLOG_E("CreateFunctionForH5 napi add finalizer fail");
+        (void)bundle.release();
+        return nullptr;
+    }
+    (void)bundle.release();
     return func;
 }
 
