@@ -131,5 +131,15 @@ std::string FormatString(const char *errorMsgTemplate, ...)
     va_end(args);
     return sbuf;
 }
+
+std::string RemoveBusinessErrorPrefix(std::string errorMsg)
+{
+    constexpr char prefix[] = "BusinessError 401: ";
+    constexpr size_t prefixLen = sizeof(prefix) - 1;
+    if (errorMsg.compare(0, prefixLen, prefix) == 0) {
+        errorMsg.erase(0, prefixLen);
+    }
+    return errorMsg;
+}
 } // namespace NWebError
 } // namespace OHOS
