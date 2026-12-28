@@ -4081,7 +4081,10 @@ WEBVIEW_ANI_STATIC void SetRenderProcessMode(ani_env* env, ani_object object, an
 
     ani_int iMode;
     if (env->EnumItem_GetValue_Int(mode, &iMode) != ANI_OK) {
-        AniBusinessError::ThrowErrorByErrCode(env, PARAM_CHECK_ERROR);
+        WVLOG_E("errorCode 401, errorMessage: Parameter error. "
+            "the type of 'mode' must be int.");
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
+            "Parameter error. the type of 'mode' must be int.");
         return;
     }
 

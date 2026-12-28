@@ -50,7 +50,10 @@ napi_value JsOnce(napi_env env, napi_callback_info info)
 
     napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
     if (argc != INTEGER_TWO) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        WVLOG_E("errorCode 401, errorMessage: Parameter error."
+            "The number of params must be two.");
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            "Parameter error. The number of params must be two.");
         return result;
     }
 
@@ -59,7 +62,10 @@ napi_value JsOnce(napi_env env, napi_callback_info info)
     napi_typeof(env, argv[INTEGER_ONE], &valueType);
     if (!(NapiParseUtils::ParseString(env, argv[0], type)) || (onceType.find(type) == onceType.end()) ||
         (valueType != napi_function)) {
-        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR);
+        WVLOG_E("errorCode 401, errorMessage: Parameter error."
+            "The number of params must be two.");
+        BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
+            "Parameter error. The number of params must be two.");
         return result;
     }
     napi_ref callback = nullptr;

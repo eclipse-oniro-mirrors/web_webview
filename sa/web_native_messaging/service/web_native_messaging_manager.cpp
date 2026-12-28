@@ -272,13 +272,14 @@ int32_t WebNativeMessagingManager::GetAndCheckConnectParams(const sptr<IRemoteOb
     params.callerUserId = IPCSkeleton::GetCallingUid() / UID_TRANSFORM_DIVISOR;
     if (Security::AccessToken::AccessTokenKit::VerifyAccessToken(params.callerTokenId,
         PERMISSION_WEB_NATIVE_MESSAGING) != Security::AccessToken::PermissionState::PERMISSION_GRANTED) {
-        WNMLOG_E("Check permission %{public}s failed", PERMISSION_WEB_NATIVE_MESSAGING.c_str());
+        WNMLOG_E("errorCode 201, errorMessage:check permission %{public}s failed",
+            PERMISSION_WEB_NATIVE_MESSAGING.c_str());
         return ConnectNativeRet::PERMISSION_CHECK_ERROR;
     }
 
     Security::AccessToken::HapTokenInfo hapInfo;
     if (Security::AccessToken::AccessTokenKit::GetHapTokenInfo(params.callerTokenId, hapInfo) != 0) {
-        WNMLOG_E("get hap token info failed");
+        WNMLOG_E("errorCode 201, errorMessage:get hap token info failed");
         return ConnectNativeRet::PERMISSION_CHECK_ERROR;
     }
     params.callerBundleName = hapInfo.bundleName;
@@ -406,7 +407,8 @@ void WebNativeMessagingManager::DisconnectWebNativeMessagingExtension(int32_t co
     int32_t pid = IPCSkeleton::GetCallingPid();
     if (Security::AccessToken::AccessTokenKit::VerifyAccessToken(tokenId, PERMISSION_WEB_NATIVE_MESSAGING) !=
         Security::AccessToken::PermissionState::PERMISSION_GRANTED) {
-        WNMLOG_E("Check permission %{public}s failed", PERMISSION_WEB_NATIVE_MESSAGING.c_str());
+        WNMLOG_E("errorCode 201, errorMessage:check permission %{public}s failed",
+            PERMISSION_WEB_NATIVE_MESSAGING.c_str());
         errorNum = ConnectNativeRet::PERMISSION_CHECK_ERROR;
         return;
     }
@@ -465,19 +467,19 @@ void WebNativeMessagingManager::StartAbility(const sptr<IRemoteObject>& token,
     int32_t pid = IPCSkeleton::GetCallingPid();
     std::string extensionBundleName;
     if (!GetPidExtensionBundleName(pid, extensionBundleName)) {
-        WNMLOG_E("pid %{public}d is not native messaging extension.", pid);
+        WNMLOG_E("errorCode 201, errorMessage:pid %{public}d is not native messaging extension.", pid);
         errorNum = ConnectNativeRet::PERMISSION_CHECK_ERROR;
         return;
     }
 
     if (extensionBundleName != want.GetBundle()) {
-        WNMLOG_E("start ability is not extension app.");
+        WNMLOG_E("errorCode 201, errorMessage:start ability is not extension app.");
         errorNum = ConnectNativeRet::PERMISSION_CHECK_ERROR;
         return;
     }
 
     if (!CheckAbilityIsUIAbility(want.GetBundle(), want.GetElement().GetAbilityName(), userId)) {
-        WNMLOG_E("start ability is not UIAbility.");
+        WNMLOG_E("errorCode 201, errorMessage:start ability is not UIAbility.");
         errorNum = ConnectNativeRet::PERMISSION_CHECK_ERROR;
         return;
     }
@@ -509,19 +511,19 @@ void WebNativeMessagingManager::StartAbilityForResult(const sptr<IRemoteObject>&
     int32_t pid = IPCSkeleton::GetCallingPid();
     std::string extensionBundleName;
     if (!GetPidExtensionBundleName(pid, extensionBundleName)) {
-        WNMLOG_E("pid %{public}d is not native messaging extension.", pid);
+        WNMLOG_E("errorCode 201, errorMessage:pid %{public}d is not native messaging extension.", pid);
         errorNum = ConnectNativeRet::PERMISSION_CHECK_ERROR;
         return;
     }
 
     if (extensionBundleName != want.GetBundle()) {
-        WNMLOG_E("start ability is not extension app.");
+        WNMLOG_E("errorCode 201, errorMessage:start ability is not extension app.");
         errorNum = ConnectNativeRet::PERMISSION_CHECK_ERROR;
         return;
     }
 
     if (!CheckAbilityIsUIAbility(want.GetBundle(), want.GetElement().GetAbilityName(), userId)) {
-        WNMLOG_E("start ability is not UIAbility.");
+        WNMLOG_E("errorCode 201, errorMessage:start ability is not UIAbility.");
         errorNum = ConnectNativeRet::PERMISSION_CHECK_ERROR;
         return;
     }

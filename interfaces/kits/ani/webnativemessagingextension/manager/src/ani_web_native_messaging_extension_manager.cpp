@@ -515,8 +515,10 @@ static ani_int ConnectNative(ani_env* env,
         return result;
     }
     if (!NWebConfigHelper::Instance().IsNativeMessagingEnabled()) {
-        WNMLOG_E("ConnectNative: Capability not supported.");
-        AniBusinessError::ThrowErrorByErrCode(env, CAPABILITY_NOT_SUPPORTED_ERROR);
+        WNMLOG_E("errorCode 801, ConnectNative: Capability not supported."
+            "The dependent service feature of native messaging is not supported.");
+        AniBusinessError::ThrowError(env, CAPABILITY_NOT_SUPPORTED_ERROR,
+            "Capability not supported because the dependent service feature of native messaging is not supported.");
         return result;
     }
 
@@ -558,8 +560,10 @@ static void DisconnectNativeSync(ani_env* env, ani_int aniConnectId)
         return;
     }
     if (!NWebConfigHelper::Instance().IsNativeMessagingEnabled()) {
-        WNMLOG_E("DisconnectNative: Capability not supported.");
-        AniBusinessError::ThrowErrorByErrCode(env, CAPABILITY_NOT_SUPPORTED_ERROR);
+        WNMLOG_E("errorCode 801, DisconnectNativeSync: Capability not supported."
+            "The dependent service feature of native messaging is not supported.");
+        AniBusinessError::ThrowError(env, CAPABILITY_NOT_SUPPORTED_ERROR,
+            "Capability not supported because the dependent service feature of native messaging is not supported.");
         return;
     }
 
