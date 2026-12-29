@@ -27,6 +27,7 @@ FFI_EXPORT int32_t FfiOHOSWebviewOnce(char* type, void (*callbackRef)(void));
 
     // WebMessagePortImpl
 FFI_EXPORT int64_t FfiOHOSWebviewCtlConstructor();
+FFI_EXPORT int64_t FfiOHOSWebviewCtlConstructorWithCheckedProxy(char* webTag);
 FFI_EXPORT int64_t FfiOHOSWebviewCtlConstructorWithWebTag(char* webTag);
 FFI_EXPORT void FfiOHOSWebviewCtlInitializeWebEngine();
 FFI_EXPORT int32_t FfiOHOSWebviewCtlSetDataDirectorySuffix(char* suffix);
@@ -53,6 +54,8 @@ FFI_EXPORT int32_t FfiOHOSWebviewCtlRunJavaScript(
 FFI_EXPORT int32_t FfiOHOSWebviewCtlRunJavaScriptExt(int64_t id, char* cScript, void (*callbackRef)(RetDataI64));
 FFI_EXPORT int32_t FfiOHOSWebviewCtlRunJavaScriptExtArr(
     int64_t id, CArrUI8 cScript, void (*callbackRef)(RetDataI64));
+FFI_EXPORT int32_t FfiOHOSWebviewCtlRegisterJavaScriptProxyChecked(int64_t id,
+    CArrI64 cFuncIds, const char* cName, CArrString cMethodList);
 FFI_EXPORT int32_t FfiOHOSWebviewCtlRegisterJavaScriptProxy(
     int64_t id, CArrI64 cFuncIds, const char* cName, CArrString cMethodList);
 FFI_EXPORT int32_t FfiOHOSWebviewCtlRegisterJavaScriptProxyEx(

@@ -18,6 +18,7 @@
       FFi*;
     };
     extern "C++" {
+      "OHOS::Webview::WebviewControllerImpl::WrapJavaScriptProxyCallback(long long) const";
       "OHOS::Webview::WebviewControllerImpl::SetWebId(int)";
       "OHOS::Webview::WebviewControllerImpl::GetWebId() const";
       "OHOS::Webview::WebviewControllerImpl::SetNWebJavaScriptResultCallBack()";

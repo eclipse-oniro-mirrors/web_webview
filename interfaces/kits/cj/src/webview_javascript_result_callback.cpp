@@ -17,6 +17,9 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#include <array>
+
+#include "securec.h"
 #include "webview_log.h"
 #include "ohos_adapter_helper.h"
 
@@ -34,6 +37,65 @@ constexpr uint64_t WEBVIEW_FDSAN_TAG = static_cast<uint64_t>(LOG_DOMAIN) << 32 |
 std::unordered_map<int32_t, WebviewJavaScriptResultCallBackImpl*> g_webviewJsResultCallbackMap;
 std::mutex g_objectMtx;
 
+namespace {
+template<class Value>
+bool ParseFlowbuf(const void* mapping, size_t mappingSize, const std::vector<std::shared_ptr<Value>>& args,
+    std::vector<std::string>& argv)
+{
+    std::array<int, MAX_ENTRIES * INDEX_SIZE> header {};
+    if (mapping == nullptr || mappingSize < sizeof(header)) {
+        return false;
+    }
+    if (memcpy_s(header.data(), sizeof(header), mapping, sizeof(header)) != EOK) {
+        return false;
+    }
+    auto data = static_cast<const char*>(mapping) + sizeof(header);
+    const size_t capacity = mappingSize - sizeof(header);
+    size_t offset = 0;
+    size_t nextArg = 0;
+    for (size_t entry = 0; entry < MAX_ENTRIES; ++entry) {
+        const int index = header[entry * INDEX_SIZE];
+        const int length = header[entry * INDEX_SIZE + 1];
+        if (length == 0) {
+            break;
+        }
+        if (index < 0 || length < 0 || static_cast<size_t>(index) < argv.size() ||
+            static_cast<size_t>(index) - argv.size() > args.size() - nextArg ||
+            static_cast<size_t>(length) > capacity - offset) {
+            return false;
+        }
+        while (argv.size() < static_cast<size_t>(index)) {
+            if (!args[nextArg]) {
+                return false;
+            }
+            argv.push_back(args[nextArg++]->GetString());
+        }
+        const size_t size = static_cast<size_t>(length);
+        std::string text(data + offset, size);
+        if (text.back() != '\0') {
+            return false;
+        }
+        // Keep the C-string convention for embedded terminators, within the copied slot.
+        text.resize(text.find('\0'));
+        argv.push_back(std::move(text));
+        offset += size;
+    }
+    for (; nextArg < args.size(); ++nextArg) {
+        if (!args[nextArg]) {
+            return false;
+        }
+        argv.push_back(args[nextArg]->GetString());
+    }
+    return true;
+}
+
+void CloseFlowbuf(int fd)
+{
+    fdsan_exchange_owner_tag(fd, 0, WEBVIEW_FDSAN_TAG);
+    fdsan_close_with_tag(fd, WEBVIEW_FDSAN_TAG);
+}
+}
+
 bool vectorEqual(const std::vector<std::string>& v1, const std::vector<std::string>& v2)
 {
     if (v1.size() != v2.size()) {
@@ -48,7 +110,8 @@ bool vectorEqual(const std::vector<std::string>& v1, const std::vector<std::stri
     return true;
 }
 
-WebviewJavaScriptResultCallBackImpl::WebviewJavaScriptResultCallBackImpl(int32_t nwebId) : nwebId_(nwebId)
+WebviewJavaScriptResultCallBackImpl::WebviewJavaScriptResultCallBackImpl(int32_t nwebId, bool checkedProxy)
+    : nwebId_(nwebId), checkedProxy_(checkedProxy)
 {
     std::unique_lock<std::mutex> lk(g_objectMtx);
     g_webviewJsResultCallbackMap.emplace(nwebId, this);
@@ -122,7 +185,8 @@ JavaScriptOb::ObjectID WebviewJavaScriptResultCallBackImpl::AddNamedObjectLocked
 {
     JavaScriptOb::ObjectID objectId;
     NamedObjectMap::iterator iter = namedObjects_.find(objName);
-    bool methodName = FindObjectIdInJsTdLocked(cjFuncs, methodList, objectId);
+    // A matching method list does not identify a Cangjie closure or its owning proxy.
+    bool methodName = !checkedProxy_ && FindObjectIdInJsTdLocked(cjFuncs, methodList, objectId);
     if (methodName && iter != namedObjects_.end() && iter->second == objectId) {
         // Nothing to do.
         return objectId;
@@ -134,6 +198,9 @@ JavaScriptOb::ObjectID WebviewJavaScriptResultCallBackImpl::AddNamedObjectLocked
         objects_[objectId]->AddName();
     } else {
         objectId = AddObjectLocked(cjFuncs);
+        if (checkedProxy_) {
+            objects_.at(objectId)->AddName();
+        }
     }
     namedObjects_[objName] = objectId;
     return objectId;
@@ -221,6 +288,9 @@ std::shared_ptr<NWebValue> WebviewJavaScriptResultCallBackImpl::GetJavaScriptRes
         return ret;
     }
     char* cjRet = callback(argCj);
+    if (checkedProxy_ && cjRet == nullptr) {
+        return ret;
+    }
     std::string strVal = std::string(cjRet);
     free(cjRet);
     ret->SetType(NWebValue::Type::STRING);
@@ -342,6 +412,9 @@ std::shared_ptr<NWebValue> WebviewJavaScriptResultCallBackImpl::GetJavaScriptRes
         return ret;
     }
     char* cjRet = callback(argCj);
+    if (checkedProxy_ && cjRet == nullptr) {
+        return ret;
+    }
     std::string strVal = std::string(cjRet);
     free(cjRet);
     ret->SetType(NWebValue::Type::STRING);
@@ -350,12 +423,11 @@ std::shared_ptr<NWebValue> WebviewJavaScriptResultCallBackImpl::GetJavaScriptRes
 }
 
 std::shared_ptr<NWebValue> WebviewJavaScriptResultCallBackImpl::GetJavaScriptResultSelfFlowbuf(
-    std::vector<std::shared_ptr<NWebValue>> args, const std::string& method, const std::string& objName, int fd,
-    int32_t routingId, int32_t objectId)
+    std::vector<std::shared_ptr<NWebValue>> args, const std::string& method, int fd,
+    int32_t routingId, std::shared_ptr<JavaScriptOb> jsObj)
 {
     // fd 由调用方 GetJavaScriptResultFlowbuf 通过 fdsan_exchange_owner_tag 接管，此处直接使用。
     std::shared_ptr<NWebValue> ret = std::make_shared<NWebValue>(NWebValue::Type::NONE);
-    std::shared_ptr<JavaScriptOb> jsObj = FindObject(objectId);
     auto flowbufferAdapter = OhosAdapterHelper::GetInstance().CreateFlowbufferAdapter();
     if (!flowbufferAdapter) {
         fdsan_close_with_tag(fd, WEBVIEW_FDSAN_TAG);
@@ -368,11 +440,19 @@ std::shared_ptr<NWebValue> WebviewJavaScriptResultCallBackImpl::GetJavaScriptRes
     }
 
     std::vector<std::string> argv = {};
-    if (!ConstructArgv(ashmem, args, argv, jsObj, routingId)) {
+    if (checkedProxy_) {
         fdsan_close_with_tag(fd, WEBVIEW_FDSAN_TAG);
-        return ret;
+        if (!ParseFlowbuf(ashmem, MAX_FLOWBUF_DATA_SIZE + HEADER_SIZE, args, argv)) {
+            WEBVIEWLOGE("Invalid JavaScript proxy shared buffer");
+            return ret;
+        }
+    } else {
+        if (!ConstructArgv(ashmem, args, argv, jsObj, routingId)) {
+            fdsan_close_with_tag(fd, WEBVIEW_FDSAN_TAG);
+            return ret;
+        }
+        fdsan_close_with_tag(fd, WEBVIEW_FDSAN_TAG);
     }
-    fdsan_close_with_tag(fd, WEBVIEW_FDSAN_TAG);
 
     ret = GetJavaScriptResultSelfHelper(jsObj, method, routingId, argv);
     return ret;
@@ -391,7 +471,10 @@ std::shared_ptr<NWebValue> WebviewJavaScriptResultCallBackImpl::GetJavaScriptRes
         fdsan_close_with_tag(fd, WEBVIEW_FDSAN_TAG);
         return ret;
     }
-    return GetJavaScriptResultSelfFlowbuf(args, method, objName,fd, routingId, objectId);
+    if (!checkedProxy_) {
+        jsObj = FindObject(objectId);
+    }
+    return GetJavaScriptResultSelfFlowbuf(std::move(args), method, fd, routingId, std::move(jsObj));
 }
 
 std::shared_ptr<NWebValue> WebviewJavaScriptResultCallBackImpl::GetJavaScriptObjectMethods(int32_t objectId)
@@ -433,7 +516,22 @@ void WebviewJavaScriptResultCallBackImpl::RemoveJavaScriptObjectHolder(int32_t h
 {}
 
 void WebviewJavaScriptResultCallBackImpl::RemoveTransientJavaScriptObject()
-{}
+{
+    if (!checkedProxy_) {
+        return;
+    }
+    // The current page can still refer to an unregistered or replaced proxy until navigation.
+    std::vector<std::shared_ptr<JavaScriptOb>> retired;
+    std::lock_guard<std::mutex> lock(objectMutex_);
+    for (auto it = objects_.begin(); it != objects_.end();) {
+        if (it->second && it->second->IsNamed()) {
+            ++it;
+        } else {
+            retired.push_back(std::move(it->second));
+            it = objects_.erase(it);
+        }
+    }
+}
 
 void WebviewJavaScriptResultCallBackImpl::ConstructArgvV2(void* ashmem,
     const std::vector<std::shared_ptr<NWebHapValue>>& args, std::vector<std::string>& argv,
@@ -489,6 +587,9 @@ void WebviewJavaScriptResultCallBackImpl::GetJavaScriptResultSelfHelperV2(std::s
     }
 
     char* cjRet = callback(argCj);
+    if (checkedProxy_ && cjRet == nullptr) {
+        return;
+    }
     result->SetType(NWebHapValue::Type::STRING);
     result->SetString(cjRet);
     free(cjRet);
@@ -523,6 +624,9 @@ void WebviewJavaScriptResultCallBackImpl::GetJavaScriptResultV2(const std::vecto
     }
 
     char* cjRet = callback(argCj);
+    if (checkedProxy_ && cjRet == nullptr) {
+        return;
+    }
     result->SetType(NWebHapValue::Type::STRING);
     result->SetString(cjRet);
     free(cjRet);
@@ -560,8 +664,16 @@ void WebviewJavaScriptResultCallBackImpl::GetJavaScriptResultFlowbufV2(
     }
 
     std::vector<std::string> argv = {};
-    ConstructArgvV2(ashmem, args, argv, jsObj, routingId, -1);
-    fdsan_close_with_tag(fd, WEBVIEW_FDSAN_TAG);
+    if (checkedProxy_) {
+        fdsan_close_with_tag(fd, WEBVIEW_FDSAN_TAG);
+        if (!ParseFlowbuf(ashmem, MAX_FLOWBUF_DATA_SIZE + HEADER_SIZE, args, argv)) {
+            WEBVIEWLOGE("Invalid JavaScript proxy shared buffer");
+            return;
+        }
+    } else {
+        ConstructArgvV2(ashmem, args, argv, jsObj, routingId, -1);
+        fdsan_close_with_tag(fd, WEBVIEW_FDSAN_TAG);
+    }
 
     GetJavaScriptResultSelfHelperV2(jsObj, method, routingId, -1, argv, result);
 }
@@ -622,6 +734,9 @@ void WebviewJavaScriptResultCallBackImpl::GetJavaScriptResultV3(
     }
 
     char* cjRet = callback(argCj);
+    if (checkedProxy_ && cjRet == nullptr) {
+        return;
+    }
     result->SetType(NWebHapValue::Type::STRING);
     result->SetString(cjRet);
     free(cjRet);
@@ -660,9 +775,16 @@ void WebviewJavaScriptResultCallBackImpl::GetJavaScriptResultFlowbufV3(
     }
 
     std::vector<std::string> argv = {};
-    ConstructArgvV2(ashmem, args, argv, jsObj, routingId, frameChildId);
-    fdsan_exchange_owner_tag(fd, 0, WEBVIEW_FDSAN_TAG);
-    fdsan_close_with_tag(fd, WEBVIEW_FDSAN_TAG);
+    if (checkedProxy_) {
+        CloseFlowbuf(fd);
+        if (!ParseFlowbuf(ashmem, MAX_FLOWBUF_DATA_SIZE + HEADER_SIZE, args, argv)) {
+            WEBVIEWLOGE("Invalid JavaScript proxy shared buffer");
+            return;
+        }
+    } else {
+        ConstructArgvV2(ashmem, args, argv, jsObj, routingId, frameChildId);
+        CloseFlowbuf(fd);
+    }
 
     GetJavaScriptResultSelfHelperV2(jsObj, method, routingId, frameChildId, argv, result);
 }

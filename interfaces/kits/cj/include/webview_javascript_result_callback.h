@@ -137,7 +137,7 @@ public:
     
     WebviewJavaScriptResultCallBackImpl() {}
 
-    explicit WebviewJavaScriptResultCallBackImpl(int32_t nwebId);
+    explicit WebviewJavaScriptResultCallBackImpl(int32_t nwebId, bool checkedProxy = false);
 
     ~WebviewJavaScriptResultCallBackImpl() override;
 
@@ -222,7 +222,7 @@ private:
         const std::string& method, int32_t routingId, std::vector<std::string> argv);
 
     std::shared_ptr<NWeb::NWebValue> GetJavaScriptResultSelfFlowbuf(std::vector<std::shared_ptr<NWeb::NWebValue>> args,
-        const std::string& method, const std::string& objName, int fd, int32_t routingId, int32_t objectId);
+        const std::string& method, int fd, int32_t routingId, std::shared_ptr<JavaScriptOb> jsObj);
 
     void ConstructArgvV2(void* ashmem, const std::vector<std::shared_ptr<NWeb::NWebHapValue>>& args,
         std::vector<std::string>& argv, std::shared_ptr<JavaScriptOb> jsObj, int32_t routingId,
@@ -240,6 +240,7 @@ private:
     JavaScriptOb::ObjectID nextObjectId_ = 1;
     NamedObjectMap namedObjects_;
     ObjectMap objects_;
+    bool checkedProxy_ = false;
 };
 
 } // namespace OHOS::Webview

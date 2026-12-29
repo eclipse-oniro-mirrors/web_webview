@@ -814,7 +814,7 @@ namespace OHOS::Webview {
             return;
         }
 
-        javaScriptResultCb_ = std::make_shared<WebviewJavaScriptResultCallBackImpl>(nwebId_);
+        javaScriptResultCb_ = std::make_shared<WebviewJavaScriptResultCallBackImpl>(nwebId_, checkedJavaScriptProxy_);
         nweb_ptr->SetNWebJavaScriptResultCallBack(javaScriptResultCb_);
     }
 
