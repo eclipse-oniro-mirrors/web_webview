@@ -31,6 +31,10 @@ public:
     static WebDownloadDelegate *FromNWebID(int32_t nwebId);
 
     explicit WebDownloadDelegate(napi_env env);
+    // The copy owns its own callback references instead of sharing them with other.
+    WebDownloadDelegate(const WebDownloadDelegate& other);
+    // Assignment is not allowed: it would overwrite the callback references held by this object.
+    WebDownloadDelegate& operator=(const WebDownloadDelegate&) = delete;
     ~WebDownloadDelegate();
 
     void DownloadBeforeStart(WebDownloadItem *webDownloadItem);

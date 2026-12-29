@@ -53,7 +53,18 @@ napi_value NapiWebDownloadManager::JS_SetDownloadDelegate(napi_env env, napi_cal
         WVLOG_E("[DOWNLOAD] NapiWebDownloadManager::JS_SetDownloadDelegate delegate is null");
         return nullptr;
     }
-    napi_create_reference(env, obj, 1, &delegate->delegate_);
+    napi_status status;
+    uint32_t refCount = 0;
+    if (delegate->delegate_ != nullptr) {
+        status = napi_reference_ref(env, delegate->delegate_, &refCount);
+    } else {
+        status = napi_create_reference(env, obj, 1, &delegate->delegate_);
+    }
+    if (status != napi_ok) {
+        WVLOG_E("[DOWNLOAD] NapiWebDownloadManager::JS_SetDownloadDelegate ref delegate failed, ret = %{public}d",
+                status);
+        return nullptr;
+    }
     WebDownloadManager::SetDownloadDelegate(delegate);
     return nullptr;
 }
