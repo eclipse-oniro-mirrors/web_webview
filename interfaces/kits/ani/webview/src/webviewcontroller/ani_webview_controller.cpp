@@ -8774,11 +8774,13 @@ WEBVIEW_ANI_STATIC void SetZoomFactor(ani_env *env, ani_object object, ani_doubl
     }
     auto* controller = reinterpret_cast<WebviewController *>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("errorCode %{public}d, errorMsg : %{public}s", INIT_ERROR, GetErrMsgByErrCode(INIT_ERROR).c_str());
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
-        WVLOG_E("SetZoomFactor: Init error. The WebviewController is null or not associated with a Web component.");
         return;
     }
     if (!std::isfinite(zoom_factor)) {
+        WVLOG_E("errorCode %{public}d, errorMsg : Parameter error. The value of 'zoomFactor' must be a finite number.",
+            PARAM_CHECK_ERROR);
         AniBusinessError::ThrowErrorByErrCode(env, PARAM_CHECK_ERROR);
         return;
     }
@@ -8788,6 +8790,7 @@ WEBVIEW_ANI_STATIC void SetZoomFactor(ani_env *env, ani_object object, ani_doubl
             WVLOG_E("SetZoomFactor failed.");
             return;
         }
+        WVLOG_E("errorCode %{public}d, errorMsg : %{public}s", ret, GetErrMsgByErrCode(ret).c_str());
         AniBusinessError::ThrowErrorByErrCode(env, ret);
     }
 }
@@ -8801,8 +8804,8 @@ WEBVIEW_ANI_STATIC ani_double GetZoomFactor(ani_env *env, ani_object object)
     }
     auto* controller = reinterpret_cast<WebviewController *>(AniParseUtils::Unwrap(env, object));
     if (!controller || !controller->IsInit()) {
+        WVLOG_E("errorCode %{public}d, errorMsg : %{public}s", INIT_ERROR, GetErrMsgByErrCode(INIT_ERROR).c_str());
         AniBusinessError::ThrowErrorByErrCode(env, INIT_ERROR);
-        WVLOG_E("GetZoomFactor: Init error. The WebviewController is null or not associated with a Web component.");
         return result;
     }
     double zoomFactor = 1.0;
@@ -8812,6 +8815,7 @@ WEBVIEW_ANI_STATIC ani_double GetZoomFactor(ani_env *env, ani_object object)
             WVLOG_E("GetZoomFactor failed.");
             return result;
         }
+        WVLOG_E("errorCode %{public}d, errorMsg : %{public}s", ret, GetErrMsgByErrCode(ret).c_str());
         AniBusinessError::ThrowErrorByErrCode(env, ret);
         return result;
     }
