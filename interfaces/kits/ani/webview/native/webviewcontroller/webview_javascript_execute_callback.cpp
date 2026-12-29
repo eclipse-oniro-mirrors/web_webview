@@ -55,7 +55,7 @@ void WebviewJavaScriptExecuteCallback::InitJSExcute(napi_env env, napi_value exp
         DECLARE_NAPI_FUNCTION("getNumber", NapiJsMessageExt::GetNumber),
         DECLARE_NAPI_FUNCTION("getBoolean", NapiJsMessageExt::GetBoolean),
         DECLARE_NAPI_FUNCTION("getArrayBuffer", NapiJsMessageExt::GetArrayBuffer),
-        DECLARE_NAPI_FUNCTION("getArray", NapiJsMessageExt::GetArray)
+        DECLARE_NAPI_FUNCTION("getArray", NapiJsMessageExt::GetArray),
         DECLARE_NAPI_FUNCTION("getErrorDescription", NapiJsMessageExt::GetErrorDescription)
     };
     napi_define_class(env, JS_EXT_MSG_CLASS_NAME.c_str(), JS_EXT_MSG_CLASS_NAME.length(),
@@ -472,7 +472,11 @@ napi_value NapiJsMessageExt::GetErrorDescription(napi_env env, napi_callback_inf
         return result;
     }
 
-    std::string msgStr = webJsMessageExt->GetJsMsgResult()->GetErrorDescription();
+    std::string msgStr;
+    auto jsMsgResult = webJsMessageExt->GetJsMsgResult();
+    if (jsMsgResult) {
+        msgStr = jsMsgResult->GetErrorDescription();
+    }
     if (!msgStr.empty()) {
         napi_create_string_utf8(env, msgStr.c_str(), msgStr.length(), &result);
     } else {
