@@ -588,5 +588,105 @@ HWTEST_F(AppFwkUpdateClientTest, NotifyArkWebInstallSuccess002, testing::ext::Te
     appFwkUpdateClient_->NotifyArkWebInstallSuccess();
     EXPECT_NE(appFwkUpdateClient_->GetFwkUpdate(), nullptr);
 }
+
+/**
+ * @tc.name: AppFwkUpdateClient_002
+ * @tc.desc: GetInstance()
+ * @tc.type: Func
+ * @tc.require:
+ */
+HWTEST_F(AppFwkUpdateClientTest, AppFwkUpdateClient_002, testing::ext::TestSize.Level0)
+{
+    EXPECT_EQ(&AppFwkUpdateClient::GetInstance(), &AppFwkUpdateClient::GetInstance());
+}
+
+/**
+ * @tc.name: GetFwkUpdateProxy_006
+ * @tc.desc: GetFwkUpdateProxy()
+ * @tc.type: Func
+ * @tc.require:
+ */
+HWTEST_F(AppFwkUpdateClientTest, GetFwkUpdateProxy_006, testing::ext::TestSize.Level0)
+{
+    appFwkUpdateClient_->SetFwkUpdate(nullptr);
+    EXPECT_CALL(*mockSystemAbilityManager_, CheckSystemAbilityOne(testing::_)).WillOnce(testing::Return(nullptr));
+    EXPECT_CALL(*mockSystemAbilityManager_, LoadSystemAbilityTwo(testing::_, testing::_))
+        .WillOnce(testing::Invoke([this](int32_t, const sptr<ISystemAbilityLoadCallback>&) {
+            appFwkUpdateClient_->OnLoadSystemAbilityFail();
+            return 0;
+        }));
+    sptr<IAppFwkUpdateService> fwkUpdateProxy = appFwkUpdateClient_->GetFwkUpdateProxy();
+    EXPECT_EQ(fwkUpdateProxy, nullptr);
+}
+
+/**
+ * @tc.name: VerifyPackageInstall_004
+ * @tc.desc: VerifyPackageInstall(const std::string& bundleName, const std::string& hapPath)
+ * @tc.type: Func
+ * @tc.require:
+ */
+HWTEST_F(AppFwkUpdateClientTest, VerifyPackageInstall_004, testing::ext::TestSize.Level0)
+{
+    g_callingUid = 5523;
+    g_mockSystemAbilityManager = nullptr;
+    appFwkUpdateClient_->SetFwkUpdate(nullptr);
+    int result = appFwkUpdateClient_->VerifyPackageInstall("com.ohos.nweb", "/path/to/hap");
+    EXPECT_EQ(result, -1);
+}
+
+/**
+ * @tc.name: VerifyPackageInstall_005
+ * @tc.desc: VerifyPackageInstall(const std::string& bundleName, const std::string& hapPath)
+ * @tc.type: Func
+ * @tc.require:
+ */
+HWTEST_F(AppFwkUpdateClientTest, VerifyPackageInstall_005, testing::ext::TestSize.Level0)
+{
+    g_callingUid = 5523;
+    sptr<IRemoteObject> remoteObject = mockRemote_;
+    appFwkUpdateClient_->SetFwkUpdate(remoteObject);
+    testing::Mock::AllowLeak(g_mockAppFwkUpdateService);
+    EXPECT_CALL(*g_mockAppFwkUpdateService, VerifyPackageInstall("com.ohos.arkwebcore", "/path/to/hap", testing::_))
+        .WillOnce(testing::DoAll(testing::SetArgReferee<2>(0), testing::Return(0)));
+    int result = appFwkUpdateClient_->VerifyPackageInstall("com.ohos.arkwebcore", "/path/to/hap");
+    EXPECT_EQ(result, 0);
+}
+
+/**
+ * @tc.name: LoadFwkService_005
+ * @tc.desc: LoadFwkService()
+ * @tc.type: Func
+ * @tc.require:
+ */
+HWTEST_F(AppFwkUpdateClientTest, LoadFwkService_005, testing::ext::TestSize.Level0)
+{
+    appFwkUpdateClient_->SetFwkUpdate(nullptr);
+    testing::Mock::AllowLeak(mockRemote_);
+    EXPECT_CALL(*mockRemote_, AddDeathRecipient(testing::_)).WillOnce(testing::Return(true));
+    EXPECT_CALL(*mockSystemAbilityManager_, LoadSystemAbilityTwo(testing::_, testing::_))
+        .WillOnce(testing::Invoke([this](int32_t, const sptr<ISystemAbilityLoadCallback>&) {
+            sptr<IRemoteObject> remoteObject = mockRemote_;
+            appFwkUpdateClient_->OnLoadSystemAbilitySuccess(remoteObject);
+            return 0;
+        }));
+    bool result = appFwkUpdateClient_->LoadFwkService();
+    EXPECT_TRUE(result);
+    EXPECT_NE(appFwkUpdateClient_->GetFwkUpdate(), nullptr);
+}
+
+/**
+ * @tc.name: OnLoadSystemAbilityFail_001
+ * @tc.desc: OnLoadSystemAbilityFail()
+ * @tc.type: Func
+ * @tc.require:
+ */
+HWTEST_F(AppFwkUpdateClientTest, OnLoadSystemAbilityFail_001, testing::ext::TestSize.Level0)
+{
+    sptr<IRemoteObject> remoteObject = mockRemote_;
+    appFwkUpdateClient_->SetFwkUpdate(remoteObject);
+    EXPECT_NE(appFwkUpdateClient_->GetFwkUpdate(), nullptr);
+    appFwkUpdateClient_->OnLoadSystemAbilityFail();
+    EXPECT_EQ(appFwkUpdateClient_->GetFwkUpdate(), nullptr);
+}
 } // namespace NWeb
 } // namespace OHOS
