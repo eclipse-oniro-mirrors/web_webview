@@ -1623,6 +1623,19 @@ public:
      *
      */
     virtual void OnCloseMediaCastPicker() {}
+
+    /**
+     * @brief Called when received the anti-fraud detection result.
+     * @param is_success Whether the anti-fraud detection is successful.
+     * @param hw_code The hw_code of the anti-fraud detection.
+     * @param policy The policy code of the anti-fraud detection.
+     * @param desensitized_url The desensitized url of the detection page.
+     * @param anti_fraud_detail The detail of the anti-fraud detection.
+     */
+    virtual void OnAntiFraudDetectionResult(bool is_success, int32_t hw_code, int32_t policy,
+                                           const std::string& desensitized_url,
+                                           const std::string& anti_fraud_detail) {}
+
 };
 
 } // namespace OHOS::NWeb

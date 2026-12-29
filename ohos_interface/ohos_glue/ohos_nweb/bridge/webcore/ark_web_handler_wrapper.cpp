@@ -1540,4 +1540,17 @@ void ArkWebHandlerWrapper::OnCloseMediaCastPicker()
 {
     ark_web_handler_->OnCloseMediaCastPicker();
 }
+
+void ArkWebHandlerWrapper::OnAntiFraudDetectionResult(bool is_success, int32_t hw_code, int32_t policy,
+    const std::string& desensitized_url, const std::string& anti_fraud_detail)
+{
+    ArkWebString stDesensitizedUrl = ArkWebStringClassToStruct(desensitized_url);
+    ArkWebString stAntiFraudDetail = ArkWebStringClassToStruct(anti_fraud_detail);
+
+    ark_web_handler_->OnAntiFraudDetectionResult(
+        is_success, hw_code, policy, stDesensitizedUrl, stAntiFraudDetail);
+
+    ArkWebStringStructRelease(stDesensitizedUrl);
+    ArkWebStringStructRelease(stAntiFraudDetail);
+}
 } // namespace OHOS::ArkWeb

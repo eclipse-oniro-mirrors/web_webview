@@ -1340,4 +1340,11 @@ void ArkWebHandlerImpl::OnCloseMediaCastPicker()
 {
     nweb_handler_->OnCloseMediaCastPicker();
 }
+
+void ArkWebHandlerImpl::OnAntiFraudDetectionResult(bool is_success, int32_t hw_code, int32_t policy,
+    const ArkWebString& desensitized_url, const ArkWebString& anti_fraud_detail)
+{
+    nweb_handler_->OnAntiFraudDetectionResult(is_success, hw_code, policy,
+        ArkWebStringStructToClass(desensitized_url), ArkWebStringStructToClass(anti_fraud_detail));
+}
 } // namespace OHOS::ArkWeb
