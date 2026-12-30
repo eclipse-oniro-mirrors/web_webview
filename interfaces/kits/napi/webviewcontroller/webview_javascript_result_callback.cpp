@@ -302,6 +302,13 @@ napi_value CallbackFunctionForH5(napi_env env, napi_callback_info info)
     return h5CallBackResult;
 }
 
+void FinalizeH5Bundle(napi_env env, void* data, void* hint)
+{
+    (void)env;
+    (void)hint;
+    delete reinterpret_cast<OHOS::NWeb::WebviewJavaScriptResultCallBack::H5Bundle*>(data);
+}
+
 napi_value CreateFunctionForH5(napi_env env, const WebviewJavaScriptResultCallBack::H5Bundle& bundleInfo)
 {
     // Create a bundle.
@@ -315,11 +322,20 @@ napi_value CreateFunctionForH5(napi_env env, const WebviewJavaScriptResultCallBa
     napi_value func = nullptr;
     napi_status s = napi_ok;
     s = napi_create_function(env, bundleInfo.funcName.c_str(), bundleInfo.funcName.size(),
-        CallbackFunctionForH5, bundle.release(), &func);
+        CallbackFunctionForH5, bundle.get(), &func);
     if (s != napi_ok) {
         WVLOG_E("CreateFunctionForH5 napi api call fail");
         return nullptr;
     }
+    s = napi_add_finalizer(env, func, bundle.get(), FinalizeH5Bundle, nullptr, nullptr);
+    if (s != napi_ok) {
+        // 'func' is discarded (nullptr returned, no napi_ref kept), so JS can never obtain
+        // or invoke it and its dangling data pointer is never dereferenced. Free the
+        // bundle via 'unique_ptr' instead of leaking it.
+        WVLOG_E("CreateFunctionForH5 napi add finalizer fail");
+        return nullptr;
+    }
+    (void)bundle.release();
     return func;
 }
 

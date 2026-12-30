@@ -2963,28 +2963,33 @@ void NWebValueCallbackImpl::UvWebMessageOnReceiveValueCallback(uv_work_t *work, 
     }
     NapiWebMessagePort::WebMsgPortParam *data = reinterpret_cast<NapiWebMessagePort::WebMsgPortParam*>(work->data);
     if (data == nullptr) {
+        // Unreachable by construction: the caller always sets 'work->data' to the newly
+        // created non-null 'param' before queueing. The waiting 'param' cannot be reached
+        // from 'work' in this branch, so the caller cannot be woken up here.
         WVLOG_E("WebMsgPortParam is null");
-        delete work;
-        work = nullptr;
         return;
     }
-    NApiScope scope(data->env_);
-    if (!scope.IsVaild()) {
-        delete work;
-        work = nullptr;
-        return;
-    }
-    napi_value result[INTEGER_ONE] = {0};
-    if (!UvWebMsgOnReceiveCbDataHandler(data, result[INTEGER_ZERO])) {
-        delete work;
-        work = nullptr;
-        return;
+    {
+        NApiScope scope(data->env_);
+        if (!scope.IsVaild()) {
+            WVLOG_E("napi scope is invalid");
+        } else {
+            napi_value result[INTEGER_ONE] = {0};
+            if (!UvWebMsgOnReceiveCbDataHandler(data, result[INTEGER_ZERO])) {
+                WVLOG_E("UvWebMsgOnReceiveCbDataHandler failed");
+            } else {
+                napi_value onMsgEventFunc = nullptr;
+                napi_get_reference_value(data->env_, data->callback_, &onMsgEventFunc);
+                napi_value placeHodler = nullptr;
+                napi_call_function(
+                    data->env_, nullptr, onMsgEventFunc, INTEGER_ONE, &result[INTEGER_ZERO], &placeHodler);
+            }
+        }
     }
 
-    napi_value onMsgEventFunc = nullptr;
-    napi_get_reference_value(data->env_, data->callback_, &onMsgEventFunc);
-    napi_value placeHodler = nullptr;
-    napi_call_function(data->env_, nullptr, onMsgEventFunc, INTEGER_ONE, &result[INTEGER_ZERO], &placeHodler);
+    // 'work' and 'data' are owned by the caller which is waiting on 'data->ready_'.
+    // Do not delete them here; wake the caller up on every path to avoid double-free
+    // and to let the caller release them.
 
     std::unique_lock<std::mutex> lock(data->mutex_);
     data->ready_ = true;
@@ -3040,13 +3045,16 @@ void NWebValueCallbackImpl::OnReceiveValue(std::shared_ptr<NWebMessage> result)
         InvokeWebMessageCallback(param);
     } else {
         work->data = reinterpret_cast<void*>(param);
-        uv_queue_work_with_qos_internal(
+        int ret = uv_queue_work_with_qos_internal(
             loop, work, [](uv_work_t* work) {}, UvWebMessageOnReceiveValueCallback, uv_qos_user_initiated,
             "WebviewNWebValueCallbackImpl_OnReceiveValue");
-
-        {
+        if (ret == 0) {
             std::unique_lock<std::mutex> lock(param->mutex_);
             param->condition_.wait(lock, [&param] { return param->ready_; });
+        } else {
+            // The after-work callback will never run; do not wait, and the cleanup
+            // below releases 'param' and 'work'.
+            WVLOG_E("uv_queue_work_with_qos_internal failed, ret: %{public}d", ret);
         }
     }
 
