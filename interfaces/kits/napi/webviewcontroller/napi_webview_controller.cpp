@@ -6367,7 +6367,7 @@ napi_value NapiWebviewController::SetDevicePermissionDelegate(napi_env env, napi
     if (argc < 1) {
         WVLOG_E("errorCode 401, errorMsg: Parameter error.The number of params must be one");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::PARAM_NUMBERS_ERROR_ONE, "one"));
+            "Parameter error.The number of params must be one");
         return nullptr;
     }
     napi_value obj = argv[0];
@@ -6667,14 +6667,14 @@ bool NapiWebviewController::ParseHardwareTypeArg(napi_env env, napi_value arg, i
         WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'HardwareType' "
         "must be WebHardwareType.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "hardwareType", "WebHardwareType"));
+            NWebError::FormatString(The type of hardwareType must be WebHardwareType.));
         return false;
     }
     if (out < 0 || out > DEVICE_PERM_MAX_HARDWARE_TYPE) {
         WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'HardwareType' "
         "must be WebHardwareType, invalid hardwareType=%{public}d", out);
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            "BusinessError: 401. Parameter error. 'hardwareType' must be a valid WebHardwareType.");
+            "Parameter error. 'hardwareType' must be a valid WebHardwareType.");
         return false;
     }
     return true;
