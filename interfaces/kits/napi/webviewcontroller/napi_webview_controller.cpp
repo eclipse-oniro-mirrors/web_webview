@@ -6667,7 +6667,7 @@ bool NapiWebviewController::ParseHardwareTypeArg(napi_env env, napi_value arg, i
         WVLOG_E("errorCode 401, errorMsg: Parameter error. The type of 'HardwareType' "
         "must be WebHardwareType.");
         BusinessError::ThrowErrorByErrcode(env, PARAM_CHECK_ERROR,
-            NWebError::FormatString(The type of hardwareType must be WebHardwareType.));
+            "The type of hardwareType must be WebHardwareType.");
         return false;
     }
     if (out < 0 || out > DEVICE_PERM_MAX_HARDWARE_TYPE) {
