@@ -287,7 +287,7 @@ std::string NWebConfigHelper::GetConfigPath(const std::string &configFileName)
     return std::string(tmpPath);
 }
 
-void NWebConfigHelper::ReadConfig(const xmlNodePtr &rootPtr, std::shared_ptr<NWebEngineInitArgsImpl> initArgs)
+void NWebConfigHelper::ReadConfig(const xmlNodePtr &rootPtr, WebConfigParseContext &parseContext)
 {
     for (xmlNodePtr curNodePtr = rootPtr->xmlChildrenNode; curNodePtr != nullptr; curNodePtr = curNodePtr->next) {
         if (curNodePtr->name == nullptr || curNodePtr->type == XML_COMMENT_NODE) {
@@ -314,10 +314,7 @@ void NWebConfigHelper::ReadConfig(const xmlNodePtr &rootPtr, std::shared_ptr<NWe
                 WVLOG_W("not found for web_config: %{public}s/%{public}s", nodeName.c_str(), childNodeName.c_str());
                 continue;
             }
-            std::string param = it->second(contentStr);
-            if (!param.empty()) {
-                initArgs->AddArg(param);
-            }
+            parseContext.initConfigValues[nodeName + "/" + childNodeName] = it->second(contentStr);
         }
     }
 }
@@ -341,9 +338,12 @@ void NWebConfigHelper::ParseConfig(std::shared_ptr<NWebEngineInitArgsImpl> initA
 {
     CfgFiles* cfgFiles = GetCfgFiles(WEB_CONFIG_PATH.c_str());
     std::string defaultConfigPath = "/system/" + WEB_CONFIG_PATH;
+    WebConfigParseContext parseContext;
     if (cfgFiles == nullptr) {
         WVLOG_E("Not found webConfigxml,read system config");
-        ParseWebConfigXml(defaultConfigPath, initArgs);
+        ParseWebConfigXml(defaultConfigPath, initArgs, parseContext);
+        AddInitConfigArgs(initArgs, parseContext);
+        AddWindowOrientationArg(initArgs, parseContext);
         {
             std::lock_guard<std::mutex> lock(lock_);
             isConfigParsed_ = true;
@@ -360,20 +360,45 @@ void NWebConfigHelper::ParseConfig(std::shared_ptr<NWebEngineInitArgsImpl> initA
         WVLOG_D("web config file path:%{public}s", cfgFilePath);
         if (!cfgFilePath || strlen(cfgFilePath) == 0 || strlen(cfgFilePath) > PATH_MAX) {
             WVLOG_W("can not get customization config file");
-            ParseWebConfigXml(defaultConfigPath, initArgs);
+            ParseWebConfigXml(defaultConfigPath, initArgs, parseContext);
             continue;
         }
-        ParseWebConfigXml(cfgFiles->paths[i], initArgs);
+        ParseWebConfigXml(cfgFiles->paths[i], initArgs, parseContext);
     }
     FreeCfgFiles(cfgFiles);
+    AddInitConfigArgs(initArgs, parseContext);
+    AddWindowOrientationArg(initArgs, parseContext);
     {
         std::lock_guard<std::mutex> lock(lock_);
         isConfigParsed_ = true;
     }
 }
 
+void NWebConfigHelper::AddInitConfigArgs(std::shared_ptr<NWebEngineInitArgsImpl> initArgs,
+    const WebConfigParseContext &parseContext)
+{
+    for (const auto &item : parseContext.initConfigValues) {
+        WVLOG_D("web init config %{public}s, value is %{public}s.", item.first.c_str(),
+            item.second.c_str());
+        if (!item.second.empty()) {
+            initArgs->AddArg(item.second);
+        }
+    }
+}
+
+void NWebConfigHelper::AddWindowOrientationArg(std::shared_ptr<NWebEngineInitArgsImpl> initArgs,
+    const WebConfigParseContext &parseContext)
+{
+    if (parseContext.windowOrientationValue == "true") {
+        initArgs->AddArg("--enable-blink-features=OrientationEvent");
+    } else if (parseContext.windowOrientationValue == "false") {
+        initArgs->AddArg("--disable-blink-features=OrientationEvent");
+    }
+}
+
 void NWebConfigHelper::ParseWebConfigXml(const std::string& configFilePath,
-    std::shared_ptr<NWebEngineInitArgsImpl> initArgs)
+    std::shared_ptr<NWebEngineInitArgsImpl> initArgs,
+    WebConfigParseContext &parseContext)
 {
     xmlDocPtr docPtr = xmlReadFile(configFilePath.c_str(), nullptr, XML_PARSE_NOBLANKS);
     if (docPtr == nullptr) {
@@ -390,10 +415,10 @@ void NWebConfigHelper::ParseWebConfigXml(const std::string& configFilePath,
     xmlNodePtr initNodePtr = GetChildrenNode(rootPtr, INIT_CONFIG);
     if (initNodePtr != nullptr) {
         WVLOG_D("read config from init node");
-        ReadConfig(initNodePtr, initArgs);
+        ReadConfig(initNodePtr, parseContext);
     } else {
         WVLOG_D("read config from root node");
-        ReadConfig(rootPtr, initArgs);
+        ReadConfig(rootPtr, parseContext);
     }
     xmlNodePtr deleteNodePtr = GetChildrenNode(rootPtr, DELETE_CONFIG);
     if (deleteNodePtr != nullptr) {
@@ -431,7 +456,7 @@ void NWebConfigHelper::ParseWebConfigXml(const std::string& configFilePath,
     xmlNodePtr windowOrientationNodePtr = GetChildrenNode(rootPtr, WEB_WINDOW_ORIENTATION_CONFIG);
     if (windowOrientationNodePtr != nullptr) {
         WVLOG_D("read config from window orientation node");
-        ParseWindowOrientationConfig(windowOrientationNodePtr, initArgs);
+        ParseWindowOrientationConfig(windowOrientationNodePtr, parseContext);
     }
     xmlNodePtr nativeMessagingNodePtr = GetChildrenNode(rootPtr, WEB_NATIVE_MESSAGING_EXTENSION_CONFIG);
     if (nativeMessagingNodePtr != nullptr) {
@@ -730,8 +755,7 @@ void NWebConfigHelper::ParseDeleteConfig(const xmlNodePtr &rootPtr, std::shared_
     }
 }
 
-void NWebConfigHelper::ParseWindowOrientationConfig(xmlNodePtr nodePtr,
-    std::shared_ptr<NWebEngineInitArgsImpl> initArgs)
+void NWebConfigHelper::ParseWindowOrientationConfig(xmlNodePtr nodePtr, WebConfigParseContext &parseContext)
 {
     for (xmlNodePtr curNodePtr = nodePtr->xmlChildrenNode; curNodePtr; curNodePtr = curNodePtr->next) {
         if (curNodePtr->name == nullptr || curNodePtr->type == XML_COMMENT_NODE) {
@@ -762,10 +786,8 @@ void NWebConfigHelper::ParseWindowOrientationConfig(xmlNodePtr nodePtr,
             return;
         }
         if (bundleName == curBundleName || bundleName == WEB_ALL_BUNDLE_NAME) {
-            if (orientation == "true") {
-                initArgs->AddArg("--enable-blink-features=OrientationEvent");
-            } else if (orientation == "false") {
-                initArgs->AddArg("--disable-blink-features=OrientationEvent");
+            if (orientation == "true" || orientation == "false") {
+                parseContext.windowOrientationValue = orientation;
             } else {
                 WVLOG_E("invalid orientation value!");
             }

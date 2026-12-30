@@ -16,6 +16,8 @@
 #ifndef NWEB_CONFIG_HELPER_H
 #define NWEB_CONFIG_HELPER_H
 
+#include <unordered_map>
+
 #include "bundle_mgr_interface.h"
 #include "libxml/parser.h"
 #include "libxml/tree.h"
@@ -51,14 +53,27 @@ public:
     bool IsNativeMessagingEnabled();
 
 private:
+    // Accumulates the final config values merged from all config layers.
+    // Each ParseConfig call owns one instance, so parsing stays reentrant.
+    struct WebConfigParseContext {
+        std::unordered_map<std::string, std::string> initConfigValues;
+        std::string windowOrientationValue;
+    };
+
     NWebConfigHelper();
     std::string GetConfigPath(const std::string &configFileName);
     void ParseNWebLTPOConfig(xmlNodePtr nodePtr);
-    void ReadConfig(const xmlNodePtr &rootPtr, std::shared_ptr<NWebEngineInitArgsImpl> initArgs);
+    void ReadConfig(const xmlNodePtr &rootPtr, WebConfigParseContext &parseContext);
     xmlNodePtr GetChildrenNode(xmlNodePtr NodePtr, const std::string &childrenNodeName);
     void ParsePerfConfig(xmlNodePtr NodePtr);
-    void ParseWebConfigXml(const std::string &configFilePath, std::shared_ptr<NWebEngineInitArgsImpl> initArgs);
+    void ParseWebConfigXml(const std::string &configFilePath,
+        std::shared_ptr<NWebEngineInitArgsImpl> initArgs,
+        WebConfigParseContext &parseContext);
     void WriteConfigValueToSysPara(const std::string &configName, const std::string &value);
+    void AddInitConfigArgs(std::shared_ptr<NWebEngineInitArgsImpl> initArgs,
+        const WebConfigParseContext &parseContext);
+    void AddWindowOrientationArg(std::shared_ptr<NWebEngineInitArgsImpl> initArgs,
+        const WebConfigParseContext &parseContext);
     void ParseDeleteConfig(const xmlNodePtr &rootPtr, std::shared_ptr<NWebEngineInitArgsImpl> initArgs);
     void ParseNWebLTPOApp(xmlNodePtr nodePtr);
     void ParseNWebLTPOStrategy(xmlNodePtr nodePtr);
@@ -66,7 +81,7 @@ private:
     void ParseNWebLoadUrlStrategy(xmlNodePtr nodePtr);
     void ParseNWebDvsync(xmlNodePtr nodePtr);
     void ParseNWebDvsyncSwitch(xmlNodePtr nodePtr);
-    void ParseWindowOrientationConfig(xmlNodePtr nodePtr, std::shared_ptr<NWebEngineInitArgsImpl> initArgs);
+    void ParseWindowOrientationConfig(xmlNodePtr nodePtr, WebConfigParseContext &parseContext);
     void ParseNativeMessagingConfig(xmlNodePtr nodePtr);
     bool ParseNativeMessagingSetting(xmlNodePtr childNodePtr);
     void ParseRenderProcessMode(xmlNodePtr childNodePtr);
