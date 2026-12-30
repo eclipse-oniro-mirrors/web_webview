@@ -4571,31 +4571,29 @@ static void AddResourcesToMemoryCache(
         ani_ref typeRef = nullptr;
         if (env->Object_GetPropertyByName_Ref(static_cast<ani_object>(resourceMapItem), "urlList", &urlListArray) !=
             ANI_OK) {
-            WVLOG_E("errorCode 401, errorMessage: Parameter error. The type of 'urlList' must be Array of string.");
-            AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
-                "Parameter error. The type of 'urlList' must be Array of string.");
+            std::string errMsg = "Parameter error. The type of 'urlList' must be Array of string.";
+            WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
+            AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR, errMsg);
             continue;
         }
         if (env->Object_GetPropertyByName_Ref(static_cast<ani_object>(resourceMapItem), "resource",
             &resourceArrayBuffer) != ANI_OK) {
-            WVLOG_E("errorCode 401, errorMessage: Parameter error. The type of 'resource' must be Uint8Array.");
-            AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
-                "Parameter error. The type of 'resource' must be Uint8Array.");
+            std::string errMsg = "Parameter error. The type of 'resource' must be Uint8Array.";
+            WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
+            AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR, errMsg);
             continue;
         }
         if (env->Object_GetPropertyByName_Ref(
                 static_cast<ani_object>(resourceMapItem), "responseHeaders", &responseHeadersArray) != ANI_OK) {
-            WVLOG_E("errorCode 401, errorMessage: Parameter error. "
-                "The type of 'responseHeaders' must be Array of 'WebHeader'.");
-            AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
-                "Parameter error. The type of 'responseHeaders' must be Array of 'WebHeader'.");
+            std::string errMsg = "Parameter error. The type of 'responseHeaders' must be Array of 'WebHeader'.";
+            WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
+            AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR, errMsg);
             continue;
         }
         if (env->Object_GetPropertyByName_Ref(static_cast<ani_object>(resourceMapItem), "type", &typeRef) != ANI_OK) {
-            WVLOG_E("errorCode 401, errorMessage: Parameter error. "
-                "The type of 'type' must be one kind of 'OfflineResourceType'.");
-            AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR,
-                "Parameter error. The type of 'type' must be one kind of 'OfflineResourceType'.");
+            std::string errMsg = "Parameter error. The type of 'type' must be one kind of 'OfflineResourceType'.";
+            WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
+            AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR, errMsg);
             continue;
         }
         OfflineResourceValueAni resourceValue;
@@ -4633,7 +4631,7 @@ static void InjectOfflineResources(ani_env* env, ani_object object, ani_object r
     if (resourceMapsCountInt > MAX_RESOURCES_COUNT || resourceMapsCountInt == 0) {
         std::string errMsg = NWebError::FormatString(
             "Parameter error. The size of 'resourceMaps' must less than %zu and not 0", MAX_RESOURCES_COUNT);
-        WVLOG_E("errorCode 401, errorMessage: %{public}s", errMsg.c_str());
+        WVLOG_E("errorCode 401, errorMsg: %{public}s", errMsg.c_str());
         AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR, errMsg);
         return;
     }
