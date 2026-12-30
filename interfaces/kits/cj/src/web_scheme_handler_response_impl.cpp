@@ -39,7 +39,7 @@ char* WebSchemeHandlerResponseImpl::GetUrl()
         WEBVIEWLOGE("WebSchemeHandlerResponse is nullptr");
         return nullptr;
     }
-    char* url;
+    char* url = nullptr;
     OH_ArkWebResponse_GetUrl(response_, &url);
     return url;
 }
@@ -97,7 +97,7 @@ char* WebSchemeHandlerResponseImpl::GetEncoding()
         WEBVIEWLOGE("WebSchemeHandlerResponse is nullptr");
         return nullptr;
     }
-    char* encoding;
+    char* encoding = nullptr;
     OH_ArkWebResponse_GetCharset(response_, &encoding);
     return encoding;
 }
@@ -113,7 +113,7 @@ char* WebSchemeHandlerResponseImpl::GetHeaderByName(const char* name)
         WEBVIEWLOGE("WebSchemeHandlerResponse is nullptr");
         return nullptr;
     }
-    char* value;
+    char* value = nullptr;
     OH_ArkWebResponse_GetHeaderByName(response_, name, &value);
     return value;
 }

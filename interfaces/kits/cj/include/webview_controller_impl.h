@@ -102,6 +102,13 @@ public:
         NWeb::NWebHelper::Instance().SetWebTag(-1, webTag_.c_str());
     };
 
+    void EnableCheckedJavaScriptProxy()
+    {
+        checkedJavaScriptProxy_ = true;
+    }
+
+    std::function<char*(const char*)> WrapJavaScriptProxyCallback(long long id) const;
+
     bool IsInit();
 
     void SetWebId(int32_t nwebId);
@@ -355,6 +362,7 @@ private:
     std::string hapPath_ = "";
     std::string webTag_ = "";
     std::vector<std::string> moduleName_;
+    bool checkedJavaScriptProxy_ = false;
 };
 
 class __attribute__((visibility("default"))) WebHistoryListImpl : public OHOS::FFI::FFIData {

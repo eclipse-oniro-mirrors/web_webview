@@ -17,6 +17,8 @@
 
 extern "C" {
 FFI_EXPORT int FfiOHOSWebviewCtlConstructor = 0;
+FFI_EXPORT int FfiOHOSWebviewCtlConstructorWithCheckedProxy = 0;
+FFI_EXPORT int FfiOHOSWebviewCtlRegisterJavaScriptProxyChecked = 0;
 FFI_EXPORT int FfiOHOSWebviewCtlConstructorWithWebTag = 0;
 FFI_EXPORT int FfiOHOSWebviewCtlInitializeWebEngine = 0;
 FFI_EXPORT int FfiOHOSWebviewCtlSetHttpDns = 0;
