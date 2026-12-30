@@ -329,12 +329,10 @@ napi_value CreateFunctionForH5(napi_env env, const WebviewJavaScriptResultCallBa
     }
     s = napi_add_finalizer(env, func, bundle.get(), FinalizeH5Bundle, nullptr, nullptr);
     if (s != napi_ok) {
-        // 'func' already holds the bundle as its callback data and there is no NAPI way to
-        // destroy it. The caller never receives 'func' (nullptr returned), so it stays
-        // unreachable; accept a bounded leak here rather than freeing the bundle and
-        // leaving 'func' with a dangling data pointer.
+        // 'func' is discarded (nullptr returned, no napi_ref kept), so JS can never obtain
+        // or invoke it and its dangling data pointer is never dereferenced. Free the
+        // bundle via 'unique_ptr' instead of leaking it.
         WVLOG_E("CreateFunctionForH5 napi add finalizer fail");
-        (void)bundle.release();
         return nullptr;
     }
     (void)bundle.release();

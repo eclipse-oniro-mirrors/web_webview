@@ -156,6 +156,9 @@ void WebviewJavaScriptExecuteCallback::UvAfterWorkCb(uv_work_t* work, int status
     }
     NApiScope scope(param->env_);
     if (!scope.IsVaild()) {
+        // Env/VM is destroyed: NAPI calls on it are UB, so 'callbackRef_'/'deferred_'
+        // are intentionally abandoned (the VM reclaims them with the env teardown).
+        // Only the C++ heap objects are freed here.
         delete param;
         param = nullptr;
         delete work;
