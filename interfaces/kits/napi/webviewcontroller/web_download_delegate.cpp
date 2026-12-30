@@ -36,6 +36,40 @@ WebDownloadDelegate::WebDownloadDelegate(napi_env env)
     WVLOG_D("WebDownloadDelegate::WebDownloadDelegate");
 }
 
+namespace {
+// Lets dst own a new reference to the callback that src refers to, instead of sharing the reference of src.
+void CloneCallbackRef(napi_env env, napi_ref src, napi_ref* dst)
+{
+    napi_value callback = nullptr;
+    if (src == nullptr || napi_get_reference_value(env, src, &callback) != napi_ok || callback == nullptr) {
+        return;
+    }
+    if (napi_create_reference(env, callback, 1, dst) != napi_ok) {
+        WVLOG_E("[DOWNLOAD] CloneCallbackRef create reference failed.");
+        *dst = nullptr;
+    }
+}
+}
+ 
+// WebDownloadManager keeps a copy of the application's delegate as the default delegate. The copy owns its
+// own callback references, so re-registering or destroying either object never leaves a dangling reference.
+WebDownloadDelegate::WebDownloadDelegate(const WebDownloadDelegate& other)
+    : delegate_(nullptr),
+      nwebId_(other.nwebId_),
+      download_before_start_callback_(nullptr),
+      download_did_update_callback_(nullptr),
+      download_did_finish_callback_(nullptr),
+      download_did_fail_callback_(nullptr),
+      env_(other.env_)
+{
+    WVLOG_D("[DOWNLOAD] WebDownloadDelegate::WebDownloadDelegate copy");
+    CloneCallbackRef(env_, other.download_before_start_callback_, &download_before_start_callback_);
+    CloneCallbackRef(env_, other.download_did_update_callback_, &download_did_update_callback_);
+    CloneCallbackRef(env_, other.download_did_finish_callback_, &download_did_finish_callback_);
+    CloneCallbackRef(env_, other.download_did_fail_callback_, &download_did_fail_callback_);
+}
+ 
+
 WebDownloadDelegate::~WebDownloadDelegate()
 {
     WVLOG_D("[DOWNLOAD] WebDownloadDelegate::~WebDownloadDelegate");
@@ -309,6 +343,11 @@ void WebDownloadDelegate::DownloadDidFinish(WebDownloadItem *webDownloadItem)
 void WebDownloadDelegate::PutDownloadBeforeStart(napi_env, napi_value callback)
 {
     WVLOG_D("WebDownloadDelegate::PutDownloadBeforeStart");
+    // Release the reference of the previous registration, otherwise it leaks.
+    if (download_before_start_callback_) {
+        napi_delete_reference(env_, download_before_start_callback_);
+        download_before_start_callback_ = nullptr;
+    }
     napi_status status = napi_create_reference(env_, callback, 1, &download_before_start_callback_);
     if (status != napi_status::napi_ok) {
         WVLOG_E("[DOWNLOAD] PutDownloadBeforeStart create reference failed.");
@@ -318,6 +357,11 @@ void WebDownloadDelegate::PutDownloadBeforeStart(napi_env, napi_value callback)
 void WebDownloadDelegate::PutDownloadDidUpdate(napi_env, napi_value callback)
 {
     WVLOG_D("[DOWNLOAD] WebDownloadDelegate::PutDownloadDidUpdate");
+    // Release the reference of the previous registration, otherwise it leaks.
+    if (download_did_update_callback_) {
+        napi_delete_reference(env_, download_did_update_callback_);
+        download_did_update_callback_ = nullptr;
+    }
     napi_status status = napi_create_reference(env_, callback, 1, &download_did_update_callback_);
     if (status != napi_status::napi_ok) {
         WVLOG_E("[DOWNLOAD] PutDownloadDidUpdate create reference failed.");
@@ -327,6 +371,11 @@ void WebDownloadDelegate::PutDownloadDidUpdate(napi_env, napi_value callback)
 void WebDownloadDelegate::PutDownloadDidFinish(napi_env, napi_value callback)
 {
     WVLOG_D("WebDownloadDelegate::PutDownloadDidFinish");
+    // Release the reference of the previous registration, otherwise it leaks.
+    if (download_did_finish_callback_) {
+        napi_delete_reference(env_, download_did_finish_callback_);
+        download_did_finish_callback_ = nullptr;
+    }
     napi_status status = napi_create_reference(env_, callback, 1, &download_did_finish_callback_);
     if (status != napi_status::napi_ok) {
         WVLOG_E("[DOWNLOAD] PutDownloadDidFinish create reference failed.");
@@ -336,6 +385,11 @@ void WebDownloadDelegate::PutDownloadDidFinish(napi_env, napi_value callback)
 void WebDownloadDelegate::PutDownloadDidFail(napi_env, napi_value callback)
 {
     WVLOG_D("WebDownloadDelegate::PutDownloadDidFail");
+    // Release the reference of the previous registration, otherwise it leaks.
+    if (download_did_fail_callback_) {
+        napi_delete_reference(env_, download_did_fail_callback_);
+        download_did_fail_callback_ = nullptr;
+    }
     napi_status status = napi_create_reference(env_, callback, 1, &download_did_fail_callback_);
     if (status != napi_status::napi_ok) {
         WVLOG_E("[DOWNLOAD] PutDownloadDidFail create reference failed.");
