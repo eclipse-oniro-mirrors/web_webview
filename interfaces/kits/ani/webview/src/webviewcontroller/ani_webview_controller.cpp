@@ -8651,8 +8651,10 @@ static void SetDataDirectorySuffix(ani_env *env, ani_object object, ani_object a
 
     std::string suffix;
     if (!AniParseUtils::ParseString(env, aniSuffix, suffix)) {
-        AniBusinessError::ThrowError(env, NWebError::PARAM_CHECK_ERROR,
+        const std::string errMsg = NWebError::RemoveBusinessErrorPrefix(
             NWebError::FormatString(ParamCheckErrorMsgTemplate::TYPE_ERROR, "suffix", "string"));
+        WVLOG_E("errorCode %{public}d, errorMsg : %{public}s", PARAM_CHECK_ERROR, errMsg.c_str());
+        AniBusinessError::ThrowError(env, PARAM_CHECK_ERROR, errMsg);
         return;
     }
 
