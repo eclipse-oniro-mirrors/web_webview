@@ -17,23 +17,71 @@
 #include "nweb_log.h"
 #include "web_resource_handler.h"
 
+#include <mutex>
+#include <set>
+
 namespace OHOS {
 namespace NWeb {
 
+namespace {
+std::recursive_mutex g_webResourceHandlerMutex;
+std::set<WebResourceHandler*>& GetWebResourceHandlerRegistry()
+{
+    static std::set<WebResourceHandler*> registry;
+    return registry;
+}
+} // namespace
+
 WebResourceHandler::WebResourceHandler()
 {
+    std::lock_guard<std::recursive_mutex> lock(g_webResourceHandlerMutex);
+    GetWebResourceHandlerRegistry().insert(this);
     WVLOG_D("create WebResourceHandler");
 }
 
 WebResourceHandler::WebResourceHandler(const ArkWeb_ResourceHandler* handler)
     : handler_(const_cast<ArkWeb_ResourceHandler*>(handler))
 {
+    std::lock_guard<std::recursive_mutex> lock(g_webResourceHandlerMutex);
+    GetWebResourceHandlerRegistry().insert(this);
     WVLOG_D("create WebResourceHandler");
 }
 
 WebResourceHandler::~WebResourceHandler()
 {
+    std::lock_guard<std::recursive_mutex> lock(g_webResourceHandlerMutex);
+    GetWebResourceHandlerRegistry().erase(this);
     WVLOG_D("~WebResourceHandler");
+}
+
+WebResourceHandler* WebResourceHandler::IncStrongRefIfValid(int64_t addr)
+{
+    WebResourceHandler* handler = reinterpret_cast<WebResourceHandler*>(addr);
+    if (handler == nullptr) {
+        return nullptr;
+    }
+    std::lock_guard<std::recursive_mutex> lock(g_webResourceHandlerMutex);
+    if (GetWebResourceHandlerRegistry().find(handler) == GetWebResourceHandlerRegistry().end()) {
+        WVLOG_E("web resource handler %{private}016llx is not a valid live handler",
+            static_cast<unsigned long long>(addr));
+        return nullptr;
+    }
+    handler->IncStrongRef(nullptr);
+    return handler;
+}
+
+void WebResourceHandler::Release(WebResourceHandler* handler)
+{
+    if (handler == nullptr) {
+        return;
+    }
+    std::lock_guard<std::recursive_mutex> lock(g_webResourceHandlerMutex);
+    if (GetWebResourceHandlerRegistry().find(handler) == GetWebResourceHandlerRegistry().end()) {
+        WVLOG_E("web resource handler %{private}016llx is not a valid live handler",
+            reinterpret_cast<unsigned long long>(handler));
+        return;
+    }
+    handler->DecStrongRef(handler);
 }
 
 int32_t WebResourceHandler::DidReceiveResponse(const ArkWeb_Response* response)

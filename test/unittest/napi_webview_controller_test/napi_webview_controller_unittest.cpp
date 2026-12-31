@@ -17,6 +17,7 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <string>
 
 #include "test_mock_webview_controller.h"
 #include "web_errors.h"
@@ -47,12 +48,23 @@ bool g_getBooleanCalled = false;
 bool g_getBooleanValue = false;
 bool g_throwCalled = false;
 int32_t g_lastThrownCode = 0;
+int32_t g_mockInt32Value = 0;
+int64_t g_mockInt64Value = 0;
+napi_status g_definePropertiesStatus = napi_ok;
+napi_status g_wrapStatus = napi_ok;
+int g_wrapCallCount = 0;
+int g_failWrapOnCall = -1;
+napi_finalize g_wrapFinalizeCb = nullptr;
+void* g_wrapNativeObject = nullptr;
 
 // napi_value 哨兵（生产代码仅与 nullptr 比较，不解引用）
 constexpr uintptr_t MOCK_ENV_ADDR = 0x1;
 constexpr uintptr_t MOCK_CBINFO_ADDR = 0x2;
 constexpr uintptr_t MOCK_ARG_ADDR = 0x10;
+constexpr uintptr_t MOCK_NUMBER_ARG_ADDR = 0x11;
+constexpr uintptr_t MOCK_BOOLEAN_ARG_ADDR = 0x12;
 constexpr uintptr_t MOCK_RESULT_ADDR = 0x20;
+constexpr uintptr_t MOCK_OBJECT_ADDR = 0x21;
 
 void ResetNapiMockState()
 {
@@ -69,6 +81,14 @@ void ResetNapiMockState()
     g_getBooleanValue = false;
     g_throwCalled = false;
     g_lastThrownCode = 0;
+    g_mockInt32Value = 0;
+    g_mockInt64Value = 0;
+    g_definePropertiesStatus = napi_ok;
+    g_wrapStatus = napi_ok;
+    g_wrapCallCount = 0;
+    g_failWrapOnCall = -1;
+    g_wrapFinalizeCb = nullptr;
+    g_wrapNativeObject = nullptr;
 }
 } // namespace
 
@@ -125,7 +145,13 @@ napi_status napi_unwrap(napi_env env, napi_value jsObject, void** result)
 napi_status napi_typeof(napi_env env, napi_value value, napi_valuetype* result)
 {
     if (result != nullptr) {
-        *result = g_typeofResult;
+        if (value == reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR)) {
+            *result = napi_number;
+        } else if (value == reinterpret_cast<napi_value>(MOCK_BOOLEAN_ARG_ADDR)) {
+            *result = napi_boolean;
+        } else {
+            *result = g_typeofResult;
+        }
     }
     return napi_ok;
 }
@@ -134,6 +160,72 @@ napi_status napi_get_value_bool(napi_env env, napi_value value, bool* result)
 {
     if (result != nullptr) {
         *result = g_mockBoolValue;
+    }
+    return napi_ok;
+}
+
+napi_status napi_get_value_int32(napi_env env, napi_value value, int32_t* result)
+{
+    if (result != nullptr) {
+        *result = g_mockInt32Value;
+    }
+    return napi_ok;
+}
+
+napi_status napi_get_value_int64(napi_env env, napi_value value, int64_t* result)
+{
+    if (result != nullptr) {
+        *result = g_mockInt64Value;
+    }
+    return napi_ok;
+}
+
+napi_status napi_create_object(napi_env env, napi_value* result)
+{
+    if (result != nullptr) {
+        *result = reinterpret_cast<napi_value>(MOCK_OBJECT_ADDR);
+    }
+    return napi_ok;
+}
+
+napi_status napi_create_int32(napi_env env, int32_t value, napi_value* result)
+{
+    if (result != nullptr) {
+        *result = reinterpret_cast<napi_value>(MOCK_OBJECT_ADDR);
+    }
+    return napi_ok;
+}
+
+napi_status napi_set_named_property(napi_env env, napi_value object, const char* utf8Name, napi_value value)
+{
+    return napi_ok;
+}
+
+napi_status napi_define_properties(
+    napi_env env, napi_value object, size_t propertyCount, const napi_property_descriptor* properties)
+{
+    return g_definePropertiesStatus;
+}
+
+napi_status napi_wrap(napi_env env, napi_value jsObject, void* nativeObject, napi_finalize finalizeCb,
+    void* finalizeHint, napi_ref* result)
+{
+    int callIndex = g_wrapCallCount++;
+    if (g_wrapStatus != napi_ok) {
+        return g_wrapStatus;
+    }
+    if (g_failWrapOnCall >= 0 && callIndex == g_failWrapOnCall) {
+        return napi_invalid_arg;
+    }
+    g_wrapFinalizeCb = finalizeCb;
+    g_wrapNativeObject = nativeObject;
+    return napi_ok;
+}
+
+napi_status napi_is_exception_pending(napi_env env, bool* result)
+{
+    if (result != nullptr) {
+        *result = false;
     }
     return napi_ok;
 }
@@ -362,6 +454,219 @@ TEST_F(NapiWebviewControllerTest, IsAutoReloadEnabled_ErrorScenarios)
     EXPECT_EQ(GetLastErrorCode(), INIT_ERROR);
     ResetErrorState();
     controller.SetInitialized(true);
+}
+
+TEST_F(NapiWebviewControllerTest, CreateBackForwardListTransfer_WrapFailed_ReleasesHistoryList)
+{
+    auto* list = new WebHistoryList(nullptr);
+    int64_t addr = reinterpret_cast<int64_t>(list);
+    ASSERT_NE(WebHistoryList::IncRefCountIfValid(addr), nullptr);
+    EXPECT_EQ(list->RefCount(), 1);
+
+    g_mockArgc = 3;
+    g_mockArgv[0] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockArgv[1] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockArgv[2] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockInt32Value = 0;
+    g_mockInt64Value = addr;
+    g_failWrapOnCall = 0;
+
+    napi_value result = ArkWebTransfer::CreateBackForwardListTransfer(GetMockEnv(), GetMockInfo());
+    EXPECT_EQ(result, reinterpret_cast<napi_value>(MOCK_RESULT_ADDR));
+    EXPECT_EQ(g_wrapCallCount, 1);
+    EXPECT_EQ(g_wrapFinalizeCb, nullptr);
+    EXPECT_EQ(list->RefCount(), 1);
+    WebHistoryList::Release(list);
+    EXPECT_EQ(WebHistoryList::IncRefCountIfValid(addr), nullptr);
+}
+
+TEST_F(NapiWebviewControllerTest, CreateBackForwardListTransfer_Success_TransfersReferenceToFinalizer)
+{
+    auto* list = new WebHistoryList(nullptr);
+    int64_t addr = reinterpret_cast<int64_t>(list);
+    ASSERT_NE(WebHistoryList::IncRefCountIfValid(addr), nullptr);
+
+    g_mockArgc = 3;
+    g_mockArgv[0] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockArgv[1] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockArgv[2] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockInt32Value = 0;
+    g_mockInt64Value = addr;
+
+    napi_value result = ArkWebTransfer::CreateBackForwardListTransfer(GetMockEnv(), GetMockInfo());
+    EXPECT_EQ(result, reinterpret_cast<napi_value>(MOCK_OBJECT_ADDR));
+    EXPECT_EQ(g_wrapCallCount, 1);
+    EXPECT_EQ(g_wrapNativeObject, list);
+    EXPECT_NE(g_wrapFinalizeCb, nullptr);
+    EXPECT_EQ(list->RefCount(), 2);
+    g_wrapFinalizeCb(GetMockEnv(), g_wrapNativeObject, nullptr);
+    EXPECT_EQ(list->RefCount(), 1);
+    WebHistoryList::Release(list);
+    EXPECT_EQ(WebHistoryList::IncRefCountIfValid(addr), nullptr);
+}
+
+TEST_F(NapiWebviewControllerTest, CreateWebMessagePortTransfer_WrapFailed_ReleasesMessagePort)
+{
+    std::string handle = "portHandle";
+    auto* port = new WebMessagePort(1, handle, false);
+    int64_t addr = reinterpret_cast<int64_t>(port);
+    ASSERT_NE(WebMessagePort::IncRefCountIfValid(addr), nullptr);
+    EXPECT_EQ(port->RefCount(), 1);
+
+    g_mockArgc = 2;
+    g_mockArgv[0] = reinterpret_cast<napi_value>(MOCK_BOOLEAN_ARG_ADDR);
+    g_mockArgv[1] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockBoolValue = false;
+    g_mockInt64Value = addr;
+    g_failWrapOnCall = 0;
+
+    napi_value result = ArkWebTransfer::CreateWebMessagePortTransfer(GetMockEnv(), GetMockInfo());
+    EXPECT_EQ(result, reinterpret_cast<napi_value>(MOCK_RESULT_ADDR));
+    EXPECT_EQ(g_wrapCallCount, 1);
+    EXPECT_EQ(g_wrapFinalizeCb, nullptr);
+    EXPECT_EQ(port->RefCount(), 1);
+    WebMessagePort::Release(port);
+    EXPECT_EQ(WebMessagePort::IncRefCountIfValid(addr), nullptr);
+}
+
+TEST_F(NapiWebviewControllerTest, CreateWebResourceHandlerTransfer_WrapFailed_ReleasesResourceHandler)
+{
+    auto* handler = new WebResourceHandler();
+    int64_t addr = reinterpret_cast<int64_t>(handler);
+    ASSERT_NE(WebResourceHandler::IncStrongRefIfValid(addr), nullptr);
+
+    g_mockArgc = 1;
+    g_mockArgv[0] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockInt64Value = addr;
+    g_failWrapOnCall = 0;
+
+    napi_value result = ArkWebTransfer::CreateWebResourceHandlerTransfer(GetMockEnv(), GetMockInfo());
+    EXPECT_EQ(result, reinterpret_cast<napi_value>(MOCK_RESULT_ADDR));
+    EXPECT_EQ(g_wrapCallCount, 1);
+    EXPECT_EQ(g_wrapFinalizeCb, nullptr);
+    EXPECT_NE(WebResourceHandler::IncStrongRefIfValid(addr), nullptr);
+    WebResourceHandler::Release(handler);
+    WebResourceHandler::Release(handler);
+    EXPECT_EQ(WebResourceHandler::IncStrongRefIfValid(addr), nullptr);
+}
+
+TEST_F(NapiWebviewControllerTest, CreateWebSchemeHandlerRequestTransfer_WrapFailed_ReleasesRequest)
+{
+    auto* request = new WebSchemeHandlerRequest();
+    int64_t addr = reinterpret_cast<int64_t>(request);
+    ASSERT_NE(WebSchemeHandlerRequest::IncStrongRefIfValid(addr), nullptr);
+
+    g_mockArgc = 1;
+    g_mockArgv[0] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockInt64Value = addr;
+    g_failWrapOnCall = 0;
+
+    napi_value result = ArkWebTransfer::CreateWebSchemeHandlerRequestTransfer(GetMockEnv(), GetMockInfo());
+    EXPECT_EQ(result, reinterpret_cast<napi_value>(MOCK_RESULT_ADDR));
+    EXPECT_EQ(g_wrapCallCount, 1);
+    EXPECT_EQ(g_wrapFinalizeCb, nullptr);
+    EXPECT_NE(WebSchemeHandlerRequest::IncStrongRefIfValid(addr), nullptr);
+    WebSchemeHandlerRequest::Release(request);
+    WebSchemeHandlerRequest::Release(request);
+    EXPECT_EQ(WebSchemeHandlerRequest::IncStrongRefIfValid(addr), nullptr);
+}
+
+TEST_F(NapiWebviewControllerTest, CreateBackForwardListTransfer_ZeroAddr_ReturnsUndefined)
+{
+    g_mockArgc = 3;
+    g_mockArgv[0] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockArgv[1] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockArgv[2] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockInt32Value = 0;
+    g_mockInt64Value = 0;
+
+    napi_value result = ArkWebTransfer::CreateBackForwardListTransfer(GetMockEnv(), GetMockInfo());
+    EXPECT_EQ(result, reinterpret_cast<napi_value>(MOCK_RESULT_ADDR));
+    EXPECT_EQ(g_wrapCallCount, 0);
+}
+
+TEST_F(NapiWebviewControllerTest, CreateBackForwardListTransfer_InvalidAddr_ReturnsUndefined)
+{
+    g_mockArgc = 3;
+    g_mockArgv[0] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockArgv[1] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockArgv[2] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockInt32Value = 0;
+    g_mockInt64Value = 0x41414141;
+
+    napi_value result = ArkWebTransfer::CreateBackForwardListTransfer(GetMockEnv(), GetMockInfo());
+    EXPECT_EQ(result, reinterpret_cast<napi_value>(MOCK_RESULT_ADDR));
+    EXPECT_EQ(g_wrapCallCount, 0);
+}
+
+TEST_F(NapiWebviewControllerTest, CreateWebMessagePortTransfer_ZeroAddr_ReturnsUndefined)
+{
+    g_mockArgc = 2;
+    g_mockArgv[0] = reinterpret_cast<napi_value>(MOCK_BOOLEAN_ARG_ADDR);
+    g_mockArgv[1] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockBoolValue = false;
+    g_mockInt64Value = 0;
+
+    napi_value result = ArkWebTransfer::CreateWebMessagePortTransfer(GetMockEnv(), GetMockInfo());
+    EXPECT_EQ(result, reinterpret_cast<napi_value>(MOCK_RESULT_ADDR));
+    EXPECT_EQ(g_wrapCallCount, 0);
+}
+
+TEST_F(NapiWebviewControllerTest, CreateWebMessagePortTransfer_InvalidAddr_ReturnsUndefined)
+{
+    g_mockArgc = 2;
+    g_mockArgv[0] = reinterpret_cast<napi_value>(MOCK_BOOLEAN_ARG_ADDR);
+    g_mockArgv[1] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockBoolValue = false;
+    g_mockInt64Value = 0x41414141;
+
+    napi_value result = ArkWebTransfer::CreateWebMessagePortTransfer(GetMockEnv(), GetMockInfo());
+    EXPECT_EQ(result, reinterpret_cast<napi_value>(MOCK_RESULT_ADDR));
+    EXPECT_EQ(g_wrapCallCount, 0);
+}
+
+TEST_F(NapiWebviewControllerTest, CreateWebResourceHandlerTransfer_ZeroAddr_ReturnsUndefined)
+{
+    g_mockArgc = 1;
+    g_mockArgv[0] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockInt64Value = 0;
+
+    napi_value result = ArkWebTransfer::CreateWebResourceHandlerTransfer(GetMockEnv(), GetMockInfo());
+    EXPECT_EQ(result, reinterpret_cast<napi_value>(MOCK_RESULT_ADDR));
+    EXPECT_EQ(g_wrapCallCount, 0);
+}
+
+TEST_F(NapiWebviewControllerTest, CreateWebResourceHandlerTransfer_InvalidAddr_ReturnsUndefined)
+{
+    g_mockArgc = 1;
+    g_mockArgv[0] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockInt64Value = 0x41414141;
+
+    napi_value result = ArkWebTransfer::CreateWebResourceHandlerTransfer(GetMockEnv(), GetMockInfo());
+    EXPECT_EQ(result, reinterpret_cast<napi_value>(MOCK_RESULT_ADDR));
+    EXPECT_EQ(g_wrapCallCount, 0);
+}
+
+TEST_F(NapiWebviewControllerTest, CreateWebSchemeHandlerRequestTransfer_ZeroAddr_ReturnsUndefined)
+{
+    g_mockArgc = 1;
+    g_mockArgv[0] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockInt64Value = 0;
+
+    napi_value result = ArkWebTransfer::CreateWebSchemeHandlerRequestTransfer(GetMockEnv(), GetMockInfo());
+    EXPECT_EQ(result, reinterpret_cast<napi_value>(MOCK_RESULT_ADDR));
+    EXPECT_EQ(g_wrapCallCount, 0);
+}
+
+TEST_F(NapiWebviewControllerTest, CreateWebSchemeHandlerRequestTransfer_InvalidAddr_ReturnsUndefined)
+{
+    g_mockArgc = 1;
+    g_mockArgv[0] = reinterpret_cast<napi_value>(MOCK_NUMBER_ARG_ADDR);
+    g_mockInt64Value = 0x41414141;
+
+    napi_value result = ArkWebTransfer::CreateWebSchemeHandlerRequestTransfer(GetMockEnv(), GetMockInfo());
+    EXPECT_EQ(result, reinterpret_cast<napi_value>(MOCK_RESULT_ADDR));
+    EXPECT_EQ(g_wrapCallCount, 0);
 }
 } // namespace NWeb
 } // namespace OHOS

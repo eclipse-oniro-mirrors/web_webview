@@ -599,9 +599,7 @@ static void Clean(ani_env *env, ani_object object)
         delete reinterpret_cast<WebviewController *>(ptr);
     } else if (clsName == "WebHistoryList") {
         WebHistoryList *historyList = reinterpret_cast<WebHistoryList *>(ptr);
-        if (historyList && historyList->DecRefCount() <= 0) {
-            delete historyList;
-        }
+        WebHistoryList::Release(historyList);
     } else if (clsName == "NativeMediaPlayerHandlerinner") {
         NapiNativeMediaPlayerHandlerImpl *napiNativeMediaPlayerHandlerImpl
             = reinterpret_cast<NapiNativeMediaPlayerHandlerImpl *>(ptr);
@@ -653,21 +651,15 @@ static void Clean(ani_env *env, ani_object object)
         delete reinterpret_cast<WebJsArrayBufferExt *>(ptr);
     } else if (clsName == "WebMessagePort") {
         WebMessagePort *msgPort = reinterpret_cast<WebMessagePort *>(ptr);
-        if (msgPort && msgPort->DecRefCount() <= 0) {
-            delete msgPort;
-        }
+        WebMessagePort::Release(msgPort);
     } else if (clsName == "WebSchemeHandler") {
         delete reinterpret_cast<WebSchemeHandler*>(ptr);
     } else if (clsName == "WebSchemeHandlerRequest") {
         WebSchemeHandlerRequest *handler = reinterpret_cast<WebSchemeHandlerRequest *>(ptr);
-        if (handler) {
-            handler->DecStrongRef(handler);
-        }
+        WebSchemeHandlerRequest::Release(handler);
     } else if (clsName == "WebResourceHandler") {
         WebResourceHandler *handler = reinterpret_cast<WebResourceHandler*>(ptr);
-        if (handler) {
-            handler->DecStrongRef(handler);
-        }
+        WebResourceHandler::Release(handler);
     } else if (clsName == "WebHttpBodyStream") {
         delete reinterpret_cast<WebHttpBodyStream*>(ptr);
     } else if (clsName == "PrintDocumentAdapterInner") {

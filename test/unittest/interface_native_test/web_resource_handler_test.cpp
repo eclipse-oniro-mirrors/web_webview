@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include <new>
 
 #include "base/web/webview/interfaces/native/arkweb_scheme_handler.h"
 #include "base/web/webview/interfaces/native/arkweb_error_code.h"
@@ -376,6 +377,81 @@ HWTEST_F(WebResourceHandlerTest, DidFailWithErrorInfo_WhenReturnsNonZero_DoesNot
 
     result = handler.DidFailWithErrorInfo(ARKWEB_ERR_FAILED, true, -1);
     EXPECT_EQ(ARKWEB_SUCCESS, result);
+}
+
+HWTEST_F(WebResourceHandlerTest, IncStrongRefIfValid_LiveInstance_ReturnsPtr, TestSize.Level1)
+{
+    auto* handler = new WebResourceHandler();
+    auto* result = WebResourceHandler::IncStrongRefIfValid(reinterpret_cast<int64_t>(handler));
+    EXPECT_EQ(result, handler);
+    WebResourceHandler::Release(handler);
+}
+
+HWTEST_F(WebResourceHandlerTest, IncStrongRefIfValid_ZeroAddr_ReturnsNullptr, TestSize.Level1)
+{
+    EXPECT_EQ(WebResourceHandler::IncStrongRefIfValid(0), nullptr);
+}
+
+HWTEST_F(WebResourceHandlerTest, IncStrongRefIfValid_InvalidAddr_ReturnsNullptr, TestSize.Level1)
+{
+    EXPECT_EQ(WebResourceHandler::IncStrongRefIfValid(0x41414141), nullptr);
+}
+
+HWTEST_F(WebResourceHandlerTest, IncStrongRefIfValid_DestroyedInstance_ReturnsNullptr, TestSize.Level1)
+{
+    auto* handler = new WebResourceHandler();
+    int64_t addr = reinterpret_cast<int64_t>(handler);
+    delete handler;
+    EXPECT_EQ(WebResourceHandler::IncStrongRefIfValid(addr), nullptr);
+}
+
+HWTEST_F(WebResourceHandlerTest, IncStrongRefIfValid_AddressReusedByOtherObject_ReturnsNullptr, TestSize.Level1)
+{
+    alignas(WebResourceHandler) unsigned char storage[sizeof(WebResourceHandler)];
+    auto* handler = new (storage) WebResourceHandler();
+    int64_t addr = reinterpret_cast<int64_t>(handler);
+    handler->~WebResourceHandler();
+
+    struct ReusedObject {
+        int64_t data = 0;
+    };
+    auto* reused = new (storage) ReusedObject();
+    EXPECT_EQ(WebResourceHandler::IncStrongRefIfValid(addr), nullptr);
+    reused->~ReusedObject();
+}
+
+HWTEST_F(WebResourceHandlerTest, Release_Nullptr_NoCrash, TestSize.Level1)
+{
+    WebResourceHandler::Release(nullptr);
+    EXPECT_EQ(WebResourceHandler::IncStrongRefIfValid(0), nullptr);
+}
+
+HWTEST_F(WebResourceHandlerTest, Release_InvalidAddr_NoCrash, TestSize.Level1)
+{
+    WebResourceHandler::Release(reinterpret_cast<WebResourceHandler*>(0x41414141));
+    EXPECT_EQ(WebResourceHandler::IncStrongRefIfValid(0x41414141), nullptr);
+}
+
+HWTEST_F(WebResourceHandlerTest, Release_DestroyedInstance_NoCrash, TestSize.Level1)
+{
+    auto* handler = new WebResourceHandler();
+    int64_t addr = reinterpret_cast<int64_t>(handler);
+    delete handler;
+    WebResourceHandler::Release(reinterpret_cast<WebResourceHandler*>(addr));
+    EXPECT_EQ(WebResourceHandler::IncStrongRefIfValid(addr), nullptr);
+}
+
+HWTEST_F(WebResourceHandlerTest, Release_RefCountGreaterThanOne_KeepsInstanceAlive, TestSize.Level1)
+{
+    auto* handler = new WebResourceHandler();
+    int64_t addr = reinterpret_cast<int64_t>(handler);
+    ASSERT_EQ(WebResourceHandler::IncStrongRefIfValid(addr), handler);
+    ASSERT_EQ(WebResourceHandler::IncStrongRefIfValid(addr), handler);
+    WebResourceHandler::Release(handler);
+    EXPECT_EQ(WebResourceHandler::IncStrongRefIfValid(addr), handler);
+    WebResourceHandler::Release(handler);
+    WebResourceHandler::Release(handler);
+    WebResourceHandler::Release(handler);
 }
 } // namespace NWeb
 } // namespace OHOS

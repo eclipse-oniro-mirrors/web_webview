@@ -342,16 +342,20 @@ napi_value NapiWebSchemeHandlerRequest::JS_Constructor(napi_env env, napi_callba
     if (request == nullptr) {
         return nullptr;
     }
+    request->IncStrongRef(nullptr);
 
-    napi_wrap(
+    napi_status status = napi_wrap(
         env, thisVar, request,
         [](napi_env /* env */, void *data, void * /* hint */) {
             WebSchemeHandlerRequest *request = reinterpret_cast<WebSchemeHandlerRequest *>(data);
-            if (request) {
-                request->DecStrongRef(request);
-            }
+            WebSchemeHandlerRequest::Release(request);
         },
         nullptr, nullptr);
+    if (status != napi_ok) {
+        WVLOG_E("NapiWebSchemeHandlerRequest::JS_Constructor wrap failed");
+        WebSchemeHandlerRequest::Release(request);
+        return nullptr;
+    }
 
     return thisVar;
 }
@@ -1295,15 +1299,24 @@ napi_value NapiWebResourceHandler::JS_Constructor(napi_env env, napi_callback_in
     void *data = nullptr;
     napi_get_cb_info(env, info, nullptr, nullptr, &thisVar, &data);
 
-    WebResourceHandler *handler = new WebResourceHandler();
+    WebResourceHandler *handler = new (std::nothrow) WebResourceHandler();
+    if (handler == nullptr) {
+        return nullptr;
+    }
+    handler->IncStrongRef(nullptr);
 
-    napi_wrap(
+    napi_status status = napi_wrap(
         env, thisVar, handler,
         [](napi_env /* env */, void *data, void * /* hint */) {
             WebResourceHandler *handler = (WebResourceHandler *)data;
-            delete handler;
+            WebResourceHandler::Release(handler);
         },
         nullptr, nullptr);
+    if (status != napi_ok) {
+        WVLOG_E("NapiWebResourceHandler::JS_Constructor wrap failed");
+        WebResourceHandler::Release(handler);
+        return nullptr;
+    }
 
     return thisVar;
 }

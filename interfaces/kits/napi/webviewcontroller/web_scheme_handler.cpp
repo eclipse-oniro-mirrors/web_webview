@@ -173,30 +173,46 @@ void WebSchemeHandler::RequestStart(ArkWeb_ResourceRequest* request,
         WVLOG_E("RequestStart, new schemeHandlerRequest failed");
         return;
     }
+    schemeHandlerRequest->IncStrongRef(nullptr);
     sptr<WebResourceHandler> resourceHandler = new (std::nothrow) WebResourceHandler(ArkWeb_ResourceHandler);
     if (resourceHandler == nullptr) {
         WVLOG_E("RequestStart, new resourceHandler failed");
-        delete schemeHandlerRequest;
+        WebSchemeHandlerRequest::Release(schemeHandlerRequest);
         return;
     }
+    bool userDataSet = false;
     if (OH_ArkWebResourceRequest_SetUserData(request, resourceHandler.GetRefPtr()) != 0) {
         WVLOG_W("OH_ArkWebResourceRequest_SetUserData failed");
     } else {
         resourceHandler->IncStrongRef(nullptr);
+        userDataSet = true;
     }
-    napi_wrap(
+    NapiWebSchemeHandlerRequest::DefineProperties(env_, &requestValue[0]);
+    if (napi_wrap(
         env_, requestValue[0], schemeHandlerRequest,
         [](napi_env /* env */, void *data, void * /* hint */) {
             WebSchemeHandlerRequest *request = (WebSchemeHandlerRequest *)data;
-            delete request;
-        }, nullptr, nullptr);
-    NapiWebSchemeHandlerRequest::DefineProperties(env_, &requestValue[0]);
-    napi_wrap(
+            WebSchemeHandlerRequest::Release(request);
+        }, nullptr, nullptr) != napi_ok) {
+        WVLOG_E("RequestStart, napi wrap schemeHandlerRequest failed");
+        WebSchemeHandlerRequest::Release(schemeHandlerRequest);
+        if (userDataSet) {
+            WebResourceHandler::Release(resourceHandler.GetRefPtr());
+        }
+        return;
+    }
+    NapiWebResourceHandler::DefineProperties(env_, &requestValue[1]);
+    if (napi_wrap(
         env_, requestValue[1], resourceHandler.GetRefPtr(),
         [](napi_env /* env */, void *data, void * /* hint */) {
-            static_cast<WebResourceHandler*>(data)->DecStrongRef(data);
-        }, nullptr, nullptr);
-    NapiWebResourceHandler::DefineProperties(env_, &requestValue[1]);
+            WebResourceHandler::Release(static_cast<WebResourceHandler*>(data));
+        }, nullptr, nullptr) != napi_ok) {
+        WVLOG_E("scheme handler wrap resourceHandler object failed");
+        if (userDataSet) {
+            WebResourceHandler::Release(resourceHandler.GetRefPtr());
+        }
+        return;
+    }
     resourceHandler->IncStrongRef(nullptr);
     napi_value result = nullptr;
     status = napi_call_function(
@@ -210,7 +226,7 @@ void WebSchemeHandler::RequestStart(ArkWeb_ResourceRequest* request,
     }
     if (!*intercept) {
         resourceHandler->SetFinishFlag();
-        resourceHandler->DecStrongRef(resourceHandler);
+        WebResourceHandler::Release(resourceHandler.GetRefPtr());
     }
 }
 
@@ -229,7 +245,7 @@ void WebSchemeHandler::RequestStopAfterWorkCb(uv_work_t* work, int status)
     }
     NApiScope scope(param->env_);
     if (!scope.IsVaild()) {
-        delete param->request_;
+        WebSchemeHandlerRequest::Release(param->request_);
         delete param;
         delete work;
         return;
@@ -239,7 +255,7 @@ void WebSchemeHandler::RequestStopAfterWorkCb(uv_work_t* work, int status)
     if (!param->callbackRef_ || !param->isCallbackValid_ ||
         !param->isCallbackValid_->load(std::memory_order_acquire)) {
         WVLOG_E("scheme handler onRequestStop callback ref is invalid");
-        delete param->request_;
+        WebSchemeHandlerRequest::Release(param->request_);
         delete param;
         delete work;
         return;
@@ -247,7 +263,7 @@ void WebSchemeHandler::RequestStopAfterWorkCb(uv_work_t* work, int status)
     napiStatus = napi_get_reference_value(param->env_, param->callbackRef_, &callbackFunc);
     if (napiStatus != napi_ok || callbackFunc == nullptr) {
         WVLOG_E("scheme handler get onRequestStop func failed.");
-        delete param->request_;
+        WebSchemeHandlerRequest::Release(param->request_);
         delete param;
         delete work;
         return;
@@ -255,25 +271,25 @@ void WebSchemeHandler::RequestStopAfterWorkCb(uv_work_t* work, int status)
     napi_value requestValue;
     if (napi_create_object(param->env_, &requestValue) != napi_ok) {
         WVLOG_E("scheme handler create request object failed");
-        delete param->request_;
-        delete param;
-        delete work;
-        return;
-    }
-    if (napi_wrap(
-        param->env_, requestValue, param->request_,
-        [](napi_env /* env */, void *data, void * /* hint */) {
-            WebSchemeHandlerRequest *request = (WebSchemeHandlerRequest *)data;
-            delete request;
-        },
-        nullptr, nullptr) != napi_ok) {
-        WVLOG_E("scheme handler wrap request object failed");
-        delete param->request_;
+        WebSchemeHandlerRequest::Release(param->request_);
         delete param;
         delete work;
         return;
     }
     NapiWebSchemeHandlerRequest::DefineProperties(param->env_, &requestValue);
+    if (napi_wrap(
+        param->env_, requestValue, param->request_,
+        [](napi_env /* env */, void *data, void * /* hint */) {
+            WebSchemeHandlerRequest *request = (WebSchemeHandlerRequest *)data;
+            WebSchemeHandlerRequest::Release(request);
+        },
+        nullptr, nullptr) != napi_ok) {
+        WVLOG_E("scheme handler wrap request object failed");
+        WebSchemeHandlerRequest::Release(param->request_);
+        delete param;
+        delete work;
+        return;
+    }
     napi_value result = nullptr;
     napiStatus = napi_call_function(
         param->env_, nullptr, callbackFunc, 1, &requestValue, &result);
@@ -285,7 +301,7 @@ void WebSchemeHandler::RequestStopAfterWorkCb(uv_work_t* work, int status)
             OH_ArkWebResourceRequest_GetUserData(param->arkWebRequest_));
     if (resourceHandler) {
         resourceHandler->SetFinishFlag();
-        resourceHandler->DecStrongRef(resourceHandler);
+        WebResourceHandler::Release(resourceHandler);
     }
     delete param;
     param = nullptr;
@@ -324,13 +340,14 @@ void WebSchemeHandler::RequestStop(const ArkWeb_ResourceRequest* resourceRequest
         delete param;
         return;
     }
+    param->request_->IncStrongRef(nullptr);
     param->arkWebRequest_ = resourceRequest;
     work->data = reinterpret_cast<void*>(param);
     int ret = uv_queue_work_with_qos_internal(loop, work, [](uv_work_t *work) {},
         RequestStopAfterWorkCb, uv_qos_user_initiated, "WebviewWebSchemeHandler");
     if (ret != 0) {
         if (param != nullptr) {
-            delete param->request_;
+            WebSchemeHandlerRequest::Release(param->request_);
             delete param;
             param = nullptr;
         }
